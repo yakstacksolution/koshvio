@@ -8,7 +8,7 @@
 PRODUCT_NAME = kosh_vio
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.koshVio
+PRODUCT_BUNDLE_IDENTIFIER = com.np.koshvio
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Koshvio. All rights reserved.

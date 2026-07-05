@@ -1,4 +1,4 @@
-package com.example.kosh_vio
+package com.np.koshvio
 
 import io.flutter.embedding.android.FlutterActivity
 

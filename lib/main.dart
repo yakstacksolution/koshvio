@@ -1,105 +1,570 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:math' as math;
 
-void main() {
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import 'core/theme/koshvio_theme.dart';
+import 'features/auth/presentation/bloc/auth_bloc.dart';
+import 'features/auth/presentation/bloc/auth_event.dart';
+import 'features/auth/presentation/bloc/auth_state.dart';
+import 'features/auth/presentation/pages/home_page.dart';
+import 'features/auth/presentation/pages/login_page.dart';
+import 'injection_container.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  setupDependencies();
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.deepPurple)),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+    return BlocProvider(
+      create: (_) => sl<AuthBloc>()..add(AuthCheckRequested()),
+      child: MaterialApp(
+        title: 'Koshvio',
+        debugShowCheckedModeBanner: false,
+        theme: KoshvioTheme.setTheme(context),
+        home: const SplashScreen(),
+      ),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _SplashScreenState extends State<SplashScreen>
+    with TickerProviderStateMixin {
+  static const _brightGreen = Color(0xFF86EFAC);
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+  late final AnimationController _entryController;
+  late final AnimationController _loopController;
+  late final Animation<double> _contentOpacity;
+  late final Animation<double> _logoEntryScale;
+  late final Animation<Offset> _contentSlide;
+  late final Animation<Offset> _cardSlide;
+  Timer? _navigationTimer;
+  bool _minSplashElapsed = false;
+  bool _navigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryController = AnimationController(
+      duration: const Duration(milliseconds: 1100),
+      vsync: this,
+    );
+    _loopController = AnimationController(
+      duration: const Duration(milliseconds: 1800),
+      vsync: this,
+    );
+
+    _contentOpacity = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0, 0.72, curve: Curves.easeOut),
+    );
+    _logoEntryScale = Tween<double>(begin: 0.72, end: 1).animate(
+      CurvedAnimation(
+        parent: _entryController,
+        curve: const Interval(0, 0.7, curve: Curves.easeOutBack),
+      ),
+    );
+    _contentSlide =
+        Tween<Offset>(begin: const Offset(0, 0.18), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _entryController,
+            curve: const Interval(0, 0.75, curve: Curves.easeOutCubic),
+          ),
+        );
+    _cardSlide = Tween<Offset>(begin: const Offset(0, 0.35), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _entryController,
+            curve: const Interval(0.22, 1, curve: Curves.easeOutCubic),
+          ),
+        );
+
+    _entryController.forward();
+    _loopController.repeat();
+    _navigationTimer = Timer(const Duration(milliseconds: 2400), () {
+      _minSplashElapsed = true;
+      if (mounted) _maybeNavigate(context.read<AuthBloc>().state);
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+  /// Navigates once the splash has been shown long enough AND the auth
+  /// check has resolved.
+  void _maybeNavigate(AuthState state) {
+    if (!mounted || _navigated || !_minSplashElapsed) return;
+
+    final Widget? destination = switch (state) {
+      Authenticated() => const HomePage(),
+      Unauthenticated() || AuthError() => const LoginPage(),
+      _ => null, // still checking — wait for the next state
+    };
+    if (destination == null) return;
+
+    _navigated = true;
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 420),
+        pageBuilder: (_, animation, secondaryAnimation) => destination,
+        transitionsBuilder: (_, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
       ),
     );
   }
+
+  @override
+  void dispose() {
+    _navigationTimer?.cancel();
+    _entryController.dispose();
+    _loopController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final compact = screenSize.height < 680;
+
+    return BlocListener<AuthBloc, AuthState>(
+      listener: (context, state) => _maybeNavigate(state),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: const Color(0xFF14532D),
+        ),
+        child: Scaffold(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF16A34A),
+                      Color(0xFF15803D),
+                      Color(0xFF14532D),
+                    ],
+                    stops: [0, 0.58, 1],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: -screenSize.width * 0.16,
+                right: -screenSize.width * 0.18,
+                child: _GlowOrb(
+                  size: screenSize.width * 0.7,
+                  color: const Color(0xFF86EFAC).withValues(alpha: 0.17),
+                ),
+              ),
+              Positioned(
+                top: screenSize.height * 0.24,
+                left: -screenSize.width * 0.22,
+                child: AnimatedBuilder(
+                  animation: _loopController,
+                  builder: (context, child) {
+                    final wave = math.sin(_loopController.value * math.pi * 2);
+                    return Transform.translate(
+                      offset: Offset(0, wave * 9),
+                      child: child,
+                    );
+                  },
+                  child: _GlowOrb(
+                    size: screenSize.width * 0.58,
+                    color: const Color(0xFF5EEAD4).withValues(alpha: 0.22),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: -screenSize.width * 0.06,
+                bottom: -screenSize.width * 0.22,
+                child: _GlowOrb(
+                  size: screenSize.width * 0.76,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _StockPattern()),
+                ),
+              ),
+              SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    compact ? 10 : 20,
+                    24,
+                    compact ? 12 : 20,
+                  ),
+                  child: Column(
+                    children: [
+                      const Spacer(),
+                      FadeTransition(
+                        opacity: _contentOpacity,
+                        child: SlideTransition(
+                          position: _contentSlide,
+                          child: Column(
+                            children: [
+                              _AnimatedLogo(
+                                entryScale: _logoEntryScale,
+                                loopAnimation: _loopController,
+                                compact: compact,
+                              ),
+                              SizedBox(height: compact ? 16 : 25),
+                              Text(
+                                'Koshvio',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: compact ? 31 : 36,
+                                  height: 1,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -1.1,
+                                ),
+                              ),
+                              SizedBox(height: compact ? 13 : 20),
+                              Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: compact ? 12 : 16,
+                                  vertical: compact ? 7 : 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _brightGreen.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                    color: _brightGreen.withValues(
+                                      alpha: 0.34,
+                                    ),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Track stock. See growth. Stay ahead.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      FadeTransition(
+                        opacity: _contentOpacity,
+                        child: SlideTransition(
+                          position: _cardSlide,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: Container(
+                              width: double.infinity,
+                              height: compact ? 96 : 112,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: compact ? 12 : 18,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.11),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x26052E16),
+                                    blurRadius: 30,
+                                    offset: Offset(0, 14),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _LoadingDots(animation: _loopController),
+                                  SizedBox(height: compact ? 9 : 13),
+                                  const Text(
+                                    'Preparing your workspace',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    'Syncing inventory and business insights',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.76,
+                                      ),
+                                      fontSize: 11,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: compact ? 12 : 19),
+                      FadeTransition(
+                        opacity: _contentOpacity,
+                        child: Text(
+                          'VERSION 1.0.0',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.76),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: compact ? 3 : 6),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedLogo extends StatelessWidget {
+  const _AnimatedLogo({
+    required this.entryScale,
+    required this.loopAnimation,
+    required this.compact,
+  });
+
+  final Animation<double> entryScale;
+  final Animation<double> loopAnimation;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = compact ? 144.0 : 168.0;
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([entryScale, loopAnimation]),
+      builder: (context, child) {
+        final wave = math.sin(loopAnimation.value * math.pi * 2);
+        final logoScale = entryScale.value * (1 + wave * 0.035);
+
+        return Transform.translate(
+          offset: Offset(0, wave * 7),
+          child: Transform.scale(
+            scale: logoScale,
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Transform.scale(
+                    scale: 1 + wave * 0.08,
+                    child: Container(
+                      width: size - 6,
+                      height: size - 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(
+                            0xFF86EFAC,
+                          ).withValues(alpha: 0.24),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: size * 0.75,
+                    height: size * 0.75,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        width: 1.3,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: size * 0.63,
+                    height: size * 0.63,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x38052E16),
+                          blurRadius: 28,
+                          offset: Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    child: Transform.scale(
+                      scale: 1.45,
+                      child: Image.asset(
+                        'assets/logo/kosh_vio_logo.png',
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Koshvio logo',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _GlowOrb extends StatelessWidget {
+  const _GlowOrb({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(colors: [color, Colors.transparent]),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadingDots extends StatelessWidget {
+  const _LoadingDots({required this.animation});
+
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(4, (index) {
+            final wave =
+                (math.sin(animation.value * math.pi * 2 - index * 0.78) + 1) /
+                2;
+            final color = index.isEven ? const Color(0xFF86EFAC) : Colors.white;
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Transform.scale(
+                scale: 0.62 + wave * 0.52,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.28 + wave * 0.72),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            );
+          }),
+        );
+      },
+    );
+  }
+}
+
+class _StockPattern extends CustomPainter {
+  const _StockPattern();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.065)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final graphPaint = Paint()
+      ..color = const Color(0xFFBBF7D0).withValues(alpha: 0.09)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final dashboard = RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        size.width * 0.04,
+        size.height * 0.08,
+        size.width * 0.92,
+        size.height * 0.84,
+      ),
+      const Radius.circular(16),
+    );
+    canvas.drawRRect(dashboard, linePaint);
+
+    for (final fraction in [0.33, 0.66]) {
+      canvas.drawLine(
+        Offset(size.width * 0.04, size.height * fraction),
+        Offset(size.width * 0.96, size.height * fraction),
+        linePaint,
+      );
+    }
+    for (final fraction in [0.28, 0.52, 0.76]) {
+      canvas.drawLine(
+        Offset(size.width * fraction, size.height * 0.08),
+        Offset(size.width * fraction, size.height * 0.92),
+        linePaint,
+      );
+    }
+
+    final points = [
+      Offset(size.width * 0.08, size.height * 0.67),
+      Offset(size.width * 0.29, size.height * 0.58),
+      Offset(size.width * 0.49, size.height * 0.63),
+      Offset(size.width * 0.7, size.height * 0.44),
+      Offset(size.width * 0.92, size.height * 0.31),
+    ];
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(path, graphPaint);
+    for (final point in points) {
+      canvas.drawCircle(point, 3, graphPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
