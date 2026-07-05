@@ -55,6 +55,32 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Either<Failure, UserEntity>> updateProfile({
+    required String fullName,
+    required String email,
+    String? phone,
+    String? gender,
+    String? address,
+    String? photoPath,
+  }) async {
+    try {
+      final user = await remoteDataSource.updateProfile(
+        fullName: fullName,
+        email: email,
+        phone: phone,
+        gender: gender,
+        address: address,
+        photoPath: photoPath,
+      );
+      return Right(user);
+    } on FirebaseAuthException catch (e) {
+      return Left(AuthFailure(friendlyErrorMessage(e)));
+    } catch (e) {
+      return Left(ServerFailure(friendlyErrorMessage(e)));
+    }
+  }
+
+  @override
   Future<Either<Failure, void>> sendPasswordResetEmail(String email) async {
     try {
       await remoteDataSource.sendPasswordResetEmail(email);

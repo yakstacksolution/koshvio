@@ -1,0 +1,21 @@
+import 'package:dartz/dartz.dart';
+
+import '../../../../core/errors/failures.dart';
+import '../entities/category_entity.dart';
+
+abstract class CategoryRepository {
+  Future<Either<Failure, List<CategoryEntity>>> getCategories(String shopId);
+
+  Future<Either<Failure, CategoryEntity>> addCategory({
+    required String businessId,
+    required String shopId,
+    required String name,
+  });
+
+  Future<Either<Failure, void>> updateCategory(
+    String categoryId,
+    Map<String, dynamic> data,
+  );
+
+  Future<Either<Failure, void>> deleteCategory(String categoryId);
+}

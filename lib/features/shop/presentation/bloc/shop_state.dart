@@ -1,0 +1,56 @@
+import 'package:equatable/equatable.dart';
+
+import '../../domain/entities/shop_entity.dart';
+
+enum ShopStatus {
+  initial,
+  loading,
+  creating,
+  updating,
+  loaded,
+  created,
+  updated,
+  failure,
+}
+
+class ShopState extends Equatable {
+  final ShopStatus status;
+  final List<ShopEntity> shops;
+  final String? activeShopId;
+  final String? errorMessage;
+
+  const ShopState({
+    this.status = ShopStatus.initial,
+    this.shops = const [],
+    this.activeShopId,
+    this.errorMessage,
+  });
+
+  /// The shop currently selected to drive app data.
+  ShopEntity? get activeShop {
+    if (shops.isEmpty) return null;
+    for (final shop in shops) {
+      if (shop.id == activeShopId) return shop;
+    }
+    return shops.first;
+  }
+
+  bool get hasShops => shops.isNotEmpty;
+
+  ShopState copyWith({
+    ShopStatus? status,
+    List<ShopEntity>? shops,
+    String? activeShopId,
+    String? errorMessage,
+  }) {
+    return ShopState(
+      status: status ?? this.status,
+      shops: shops ?? this.shops,
+      activeShopId: activeShopId ?? this.activeShopId,
+      errorMessage: errorMessage,
+    );
+  }
+
+  @override
+  List<Object?> get props => [status, shops, activeShopId, errorMessage];
+}

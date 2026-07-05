@@ -8,6 +8,85 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Shops collection rules
+    match /shops/{shopId} {
+      // Any authenticated user can create a shop (they must be the owner)
+      allow create: if request.auth != null &&
+                       request.resource.data.user_id == request.auth.uid;
+
+      // Users can read all shops
+      allow read: if request.auth != null;
+
+      // Users can only update their own shops
+      allow update: if request.auth != null &&
+                       resource.data.user_id == request.auth.uid;
+
+      // Users can only delete their own shops
+      allow delete: if request.auth != null &&
+                       resource.data.user_id == request.auth.uid;
+    }
+
+    // ── Inventory ────────────────────────────────────────────────────────
+    function signedIn() { return request.auth != null; }
+    function bizMember(bizId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid));
+    }
+    function bizRole(bizId) {
+      return get(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)).data.role;
+    }
+    function isOwnerAdmin(bizId) {
+      return bizMember(bizId) && bizRole(bizId) in ['owner', 'admin'];
+    }
+
+    match /businesses/{bizId} {
+      allow read:  if bizMember(bizId);
+      allow create: if signedIn() && request.resource.data.owner_id == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.owner_id == request.auth.uid;
+
+      match /members/{uid} {
+        // Allow the very first owner doc to be created alongside the business.
+        allow read:   if signedIn();
+        allow create: if signedIn();
+        allow update, delete: if isOwnerAdmin(bizId);
+      }
+    }
+
+    match /products/{id} {
+      allow read:   if bizMember(resource.data.business_id);
+      allow create: if bizMember(request.resource.data.business_id);
+      allow update: if bizMember(resource.data.business_id);
+      allow delete: if false; // archive only
+    }
+
+    match /categories/{id} {
+      allow read:   if bizMember(resource.data.business_id);
+      allow write:  if bizMember(request.resource.data.business_id);
+    }
+
+    match /units/{id} {
+      allow read:   if bizMember(resource.data.business_id);
+      allow write:  if bizMember(request.resource.data.business_id);
+    }
+
+    match /stock_movements/{id} {
+      allow read:   if bizMember(resource.data.business_id);
+      allow create: if bizMember(request.resource.data.business_id)
+                    && request.resource.data.created_by == request.auth.uid;
+      allow update, delete: if false; // immutable ledger
+    }
+
+    match /product_batches/{id} {
+      allow read:  if bizMember(resource.data.business_id);
+      allow write: if bizMember(request.resource.data.business_id);
+    }
+
+    match /inventory_settings/{shopId} {
+      allow read:  if bizMember(resource.data.business_id);
+      allow create: if bizMember(request.resource.data.business_id);
+      allow update: if isOwnerAdmin(resource.data.business_id);
+    }
+
     // Everything else is denied until rules are written for those features.
     match /{document=**} {
       allow read, write: if false;

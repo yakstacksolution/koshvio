@@ -9,7 +9,7 @@ import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 import '../widgets/auth_header.dart';
-import 'home_page.dart';
+import '../../../dashboard/presentation/pages/dashboard_page.dart';
 
 class SignupPage extends StatefulWidget {
   const SignupPage({super.key});
@@ -66,7 +66,7 @@ class _SignupPageState extends State<SignupPage> {
               'Account created successfully. Welcome to Koshvio!',
             );
             Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => const HomePage()),
+              MaterialPageRoute(builder: (_) => const DashboardPage()),
               (_) => false,
             );
           } else if (state is AuthError) {

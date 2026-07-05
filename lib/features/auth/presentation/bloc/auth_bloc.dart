@@ -27,6 +27,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<SignUpWithEmailRequested>(_onSignUp);
     on<SignOutRequested>(_onSignOut);
     on<PasswordResetRequested>(_onPasswordReset);
+    on<AuthUserUpdated>(
+      (event, emit) => emit(Authenticated(event.user)),
+    );
   }
 
   Future<void> _onAuthCheckRequested(

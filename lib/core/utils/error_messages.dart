@@ -40,6 +40,8 @@ String _authMessage(FirebaseAuthException error) {
       return 'Network error. Check your connection and try again.';
     case 'too-many-requests':
       return 'Too many attempts. Please try again later.';
+    case 'requires-recent-login':
+      return 'For security, please sign out and sign in again before making this change.';
     case 'operation-not-allowed':
       return 'Email sign-in is not enabled. Please contact support.';
     default:

@@ -1,8 +1,19 @@
 import 'package:equatable/equatable.dart';
+import '../../domain/entities/user_entity.dart';
 
 abstract class AuthEvent extends Equatable {
   @override
   List<Object?> get props => [];
+}
+
+/// Refreshes the session user after an out-of-band change (e.g. profile
+/// edit) without re-running the loading auth check.
+class AuthUserUpdated extends AuthEvent {
+  final UserEntity user;
+  AuthUserUpdated(this.user);
+
+  @override
+  List<Object> get props => [user];
 }
 
 class AuthCheckRequested extends AuthEvent {}

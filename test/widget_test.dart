@@ -46,6 +46,16 @@ class _FakeAuthRepository implements AuthRepository {
   @override
   Future<Either<Failure, void>> sendPasswordResetEmail(String email) async =>
       const Right(null);
+
+  @override
+  Future<Either<Failure, UserEntity>> updateProfile({
+    required String fullName,
+    required String email,
+    String? phone,
+    String? gender,
+    String? address,
+    String? photoPath,
+  }) async => const Left(AuthFailure('not supported in test'));
 }
 
 AuthBloc _buildAuthBloc() {

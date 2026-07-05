@@ -10,8 +10,9 @@ import 'core/theme/koshvio_theme.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/auth/presentation/bloc/auth_event.dart';
 import 'features/auth/presentation/bloc/auth_state.dart';
-import 'features/auth/presentation/pages/home_page.dart';
+import 'features/dashboard/presentation/pages/dashboard_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
+import 'features/shop/presentation/bloc/shop_bloc.dart';
 import 'injection_container.dart';
 
 Future<void> main() async {
@@ -26,8 +27,11 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => sl<AuthBloc>()..add(AuthCheckRequested()),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => sl<AuthBloc>()..add(AuthCheckRequested())),
+        BlocProvider.value(value: sl<ShopBloc>()),
+      ],
       child: MaterialApp(
         title: 'Koshvio',
         debugShowCheckedModeBanner: false,
@@ -110,7 +114,7 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted || _navigated || !_minSplashElapsed) return;
 
     final Widget? destination = switch (state) {
-      Authenticated() => const HomePage(),
+      Authenticated() => const DashboardPage(),
       Unauthenticated() || AuthError() => const LoginPage(),
       _ => null, // still checking — wait for the next state
     };
