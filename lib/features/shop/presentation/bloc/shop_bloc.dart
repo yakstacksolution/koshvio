@@ -35,10 +35,12 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
 
     await result.fold(
       (failure) async {
-        emit(state.copyWith(
-          status: ShopStatus.failure,
-          errorMessage: failure.message,
-        ));
+        emit(
+          state.copyWith(
+            status: ShopStatus.failure,
+            errorMessage: failure.message,
+          ),
+        );
       },
       (shops) async {
         // Restore the persisted active shop; fall back to the first shop.
@@ -49,11 +51,13 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
             ? savedId
             : (shops.isNotEmpty ? shops.first.id : null);
 
-        emit(state.copyWith(
-          status: ShopStatus.loaded,
-          shops: shops,
-          activeShopId: activeShopId,
-        ));
+        emit(
+          state.copyWith(
+            status: ShopStatus.loaded,
+            shops: shops,
+            activeShopId: activeShopId,
+          ),
+        );
       },
     );
   }
@@ -71,15 +75,18 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         shopType: event.shopType,
         address: event.address,
         registrationNumber: event.registrationNumber,
+        logoUrl: event.logoUrl,
       ),
     );
 
     await result.fold(
       (failure) async {
-        emit(state.copyWith(
-          status: ShopStatus.failure,
-          errorMessage: failure.message,
-        ));
+        emit(
+          state.copyWith(
+            status: ShopStatus.failure,
+            errorMessage: failure.message,
+          ),
+        );
       },
       (shop) async {
         final shops = [shop, ...state.shops];
@@ -91,11 +98,13 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
           await repository.setActiveShop(shop.id);
         }
 
-        emit(state.copyWith(
-          status: ShopStatus.created,
-          shops: shops,
-          activeShopId: activeShopId,
-        ));
+        emit(
+          state.copyWith(
+            status: ShopStatus.created,
+            shops: shops,
+            activeShopId: activeShopId,
+          ),
+        );
         emit(state.copyWith(status: ShopStatus.loaded));
       },
     );
@@ -115,24 +124,29 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         'shop_type': event.shopType,
         'address': event.address,
         'registration_number': event.registrationNumber,
+        'logo_url': event.logoUrl,
       },
     );
 
     result.fold(
-      (failure) => emit(state.copyWith(
-        status: ShopStatus.failure,
-        errorMessage: failure.message,
-      )),
+      (failure) => emit(
+        state.copyWith(
+          status: ShopStatus.failure,
+          errorMessage: failure.message,
+        ),
+      ),
       (_) {
         final shops = state.shops.map((shop) {
           if (shop.id != event.shopId) return shop;
           return ShopEntity(
             id: shop.id,
+            businessId: shop.businessId,
             name: event.name,
             category: event.category,
             shopType: event.shopType,
             address: event.address,
             registrationNumber: event.registrationNumber,
+            logoUrl: event.logoUrl,
             userId: shop.userId,
             createdAt: shop.createdAt,
             updatedAt: DateTime.now(),
@@ -154,19 +168,18 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
     final previousId = state.activeShopId;
 
     // Optimistic switch for instant UI feedback.
-    emit(state.copyWith(
-      status: ShopStatus.loaded,
-      activeShopId: event.shopId,
-    ));
+    emit(state.copyWith(status: ShopStatus.loaded, activeShopId: event.shopId));
 
     final result = await repository.setActiveShop(event.shopId);
 
     result.fold(
-      (failure) => emit(state.copyWith(
-        status: ShopStatus.failure,
-        activeShopId: previousId,
-        errorMessage: failure.message,
-      )),
+      (failure) => emit(
+        state.copyWith(
+          status: ShopStatus.failure,
+          activeShopId: previousId,
+          errorMessage: failure.message,
+        ),
+      ),
       (_) {},
     );
   }

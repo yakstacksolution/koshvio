@@ -125,6 +125,7 @@ class _StockActionSheetState extends State<_StockActionSheet> {
       ),
       child: SafeArea(
         top: false,
+        bottom: true,
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + keyboardInset),
           child: Form(

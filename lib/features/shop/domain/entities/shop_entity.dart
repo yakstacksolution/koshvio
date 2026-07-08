@@ -8,6 +8,7 @@ class ShopEntity extends Equatable {
   final String shopType;
   final String address;
   final String registrationNumber;
+  final String? logoUrl;
   final String userId;
   final DateTime createdAt;
   final DateTime? updatedAt;
@@ -20,6 +21,7 @@ class ShopEntity extends Equatable {
     required this.shopType,
     required this.address,
     required this.registrationNumber,
+    this.logoUrl,
     required this.userId,
     required this.createdAt,
     this.updatedAt,
@@ -27,15 +29,16 @@ class ShopEntity extends Equatable {
 
   @override
   List<Object?> get props => [
-        id,
-        businessId,
-        name,
-        category,
-        shopType,
-        address,
-        registrationNumber,
-        userId,
-        createdAt,
-        updatedAt,
-      ];
+    id,
+    businessId,
+    name,
+    category,
+    shopType,
+    address,
+    registrationNumber,
+    logoUrl,
+    userId,
+    createdAt,
+    updatedAt,
+  ];
 }

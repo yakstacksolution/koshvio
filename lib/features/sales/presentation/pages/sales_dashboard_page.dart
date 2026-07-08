@@ -1,0 +1,828 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/koshvio_theme.dart';
+import '../../../../core/utils/app_utils.dart';
+import '../../../../injection_container.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
+import '../../../shop/presentation/bloc/shop_state.dart';
+import '../../domain/entities/sale_entity.dart';
+import '../bloc/sales_bloc.dart';
+import 'new_sale_page.dart';
+import 'sale_detail_page.dart';
+
+class SalesDashboardPage extends StatelessWidget {
+  const SalesDashboardPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ShopBloc, ShopState>(
+      builder: (context, shopState) {
+        if (shopState.status == ShopStatus.loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final shop = shopState.activeShop;
+        if (shop == null) {
+          return const Center(child: Text('Create or select a shop first.'));
+        }
+        return BlocProvider(
+          create: (_) => sl<SalesBloc>()..add(LoadSalesRequested(shop.id)),
+          child: _SalesView(shopId: shop.id),
+        );
+      },
+    );
+  }
+}
+
+enum _TimeFilter { today, sevenDays, thirtyDays, custom }
+
+class _SalesView extends StatefulWidget {
+  const _SalesView({required this.shopId});
+
+  final String shopId;
+
+  @override
+  State<_SalesView> createState() => _SalesViewState();
+}
+
+class _SalesViewState extends State<_SalesView> {
+  _TimeFilter _timeFilter = _TimeFilter.thirtyDays;
+  DateTimeRange? _customRange;
+  String? _categoryId;
+  String? _productId;
+  bool _showVoided = false;
+  String _searchText = '';
+
+  List<SaleEntity> _filtered(List<SaleEntity> sales) {
+    final now = DateTime.now();
+    DateTime? start;
+    DateTime? end;
+    switch (_timeFilter) {
+      case _TimeFilter.today:
+        start = DateTime(now.year, now.month, now.day);
+        end = start.add(const Duration(days: 1));
+      case _TimeFilter.sevenDays:
+        start = DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).subtract(const Duration(days: 6));
+        end = DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).add(const Duration(days: 1));
+      case _TimeFilter.thirtyDays:
+        start = DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).subtract(const Duration(days: 29));
+        end = DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).add(const Duration(days: 1));
+      case _TimeFilter.custom:
+        final range = _customRange;
+        if (range != null) {
+          start = DateTime(
+            range.start.year,
+            range.start.month,
+            range.start.day,
+          );
+          end = DateTime(
+            range.end.year,
+            range.end.month,
+            range.end.day,
+          ).add(const Duration(days: 1));
+        }
+    }
+
+    return sales.where((sale) {
+      final createdAt = sale.createdAt.toLocal();
+      final query = _searchText.trim().toLowerCase();
+      if (!_showVoided && sale.isVoided) return false;
+      if (start != null && createdAt.isBefore(start)) return false;
+      if (end != null && !createdAt.isBefore(end)) return false;
+      if (_categoryId != null &&
+          !sale.items.any((item) => item.categoryId == _categoryId)) {
+        return false;
+      }
+      if (_productId != null &&
+          !sale.items.any((item) => item.productId == _productId)) {
+        return false;
+      }
+      if (query.isNotEmpty &&
+          !sale.saleNumber.toLowerCase().contains(query) &&
+          !(sale.customerName?.toLowerCase().contains(query) ?? false) &&
+          !sale.items.any(
+            (item) =>
+                item.productName.toLowerCase().contains(query) ||
+                item.sku.toLowerCase().contains(query),
+          )) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 1),
+      initialDateRange: _customRange,
+    );
+    if (range != null) {
+      setState(() {
+        _customRange = range;
+        _timeFilter = _TimeFilter.custom;
+      });
+    }
+  }
+
+  Future<void> _newSale() async {
+    final saved = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const NewSalePage()));
+    if (saved == true && mounted) {
+      context.read<SalesBloc>().add(LoadSalesRequested(widget.shopId));
+    }
+  }
+
+  Future<void> _openSale(SaleEntity sale) async {
+    final changed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => SaleDetailPage(sale: sale)));
+    if (changed == true && mounted) {
+      context.read<SalesBloc>().add(LoadSalesRequested(widget.shopId));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const Text('Sales'),
+        backgroundColor: AppColors.background,
+        actions: [
+          IconButton(
+            onPressed: () => context.read<SalesBloc>().add(
+              LoadSalesRequested(widget.shopId),
+            ),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _newSale,
+        backgroundColor: AppColors.primary,
+        extendedPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        icon: const Icon(
+          Icons.add_shopping_cart_rounded,
+          size: 18,
+          color: Colors.white,
+        ),
+        label: const Text(
+          'New Sale',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w400,
+            fontSize: 12,
+          ),
+        ),
+      ),
+      body: BlocConsumer<SalesBloc, SalesState>(
+        listener: (context, state) {
+          if (state.status == SalesStatus.failure &&
+              state.errorMessage != null) {
+            AppUtils.showSnackBar(context, MsgType.error, state.errorMessage!);
+          }
+        },
+        builder: (context, state) {
+          if (state.status == SalesStatus.loading && state.sales.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final filtered = _filtered(state.sales);
+          return RefreshIndicator(
+            onRefresh: () async => context.read<SalesBloc>().add(
+              LoadSalesRequested(widget.shopId),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+              children: [
+                _ProfitLossSummary(sales: filtered),
+                const SizedBox(height: 16),
+                _FilterPanel(
+                  sales: state.sales,
+                  timeFilter: _timeFilter,
+                  categoryId: _categoryId,
+                  productId: _productId,
+                  showVoided: _showVoided,
+                  onTimeChanged: (value) {
+                    if (value == _TimeFilter.custom) {
+                      _pickCustomRange();
+                    } else {
+                      setState(() => _timeFilter = value);
+                    }
+                  },
+                  onCategoryChanged: (value) =>
+                      setState(() => _categoryId = value),
+                  onProductChanged: (value) =>
+                      setState(() => _productId = value),
+                  onShowVoidedChanged: (value) =>
+                      setState(() => _showVoided = value),
+                  onSearchChanged: (value) =>
+                      setState(() => _searchText = value),
+                ),
+                const SizedBox(height: 18),
+                if (filtered.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 50),
+                    child: Center(
+                      child: Text(
+                        'No sales match these filters',
+                        style: KoshvioTheme.getTextTheme(context).bodyTextMedium
+                            ?.copyWith(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  )
+                else
+                  _SalesRecordList(sales: filtered, onTap: _openSale),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ProfitLossSummary extends StatelessWidget {
+  const _ProfitLossSummary({required this.sales});
+
+  final List<SaleEntity> sales;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = sales.where((sale) => !sale.isVoided).toList();
+    final netSales = active.fold<double>(0, (sum, sale) => sum + sale.netSales);
+    final profit = active.fold<double>(
+      0,
+      (sum, sale) => sum + sale.grossProfit,
+    );
+    final outstanding = active.fold<double>(
+      0,
+      (sum, sale) => sum + sale.balanceDue,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _HeroMetric(
+              label: 'Sales',
+              value: netSales,
+              icon: Icons.payments_outlined,
+              color: AppColors.primary,
+            ),
+          ),
+          const _SummaryDivider(),
+          Expanded(
+            child: _HeroMetric(
+              label: profit >= 0 ? 'Profit' : 'Loss',
+              value: profit.abs(),
+              icon: profit >= 0
+                  ? Icons.trending_up_rounded
+                  : Icons.trending_down_rounded,
+              color: profit >= 0 ? AppColors.success : AppColors.danger,
+            ),
+          ),
+          const _SummaryDivider(),
+          Expanded(
+            child: _HeroMetric(
+              label: 'Due',
+              value: outstanding,
+              icon: Icons.schedule_rounded,
+              color: AppColors.warning,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroMetric extends StatelessWidget {
+  const _HeroMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  final String label;
+  final double value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 19, color: color),
+        const SizedBox(height: 4),
+        Text(
+          value.toStringAsFixed(2),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.bodyTextLarge?.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(
+          label,
+          style: textTheme.bodyTextSmall?.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SummaryDivider extends StatelessWidget {
+  const _SummaryDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(width: 1, height: 42, color: AppColors.border);
+  }
+}
+
+class _FilterPanel extends StatelessWidget {
+  const _FilterPanel({
+    required this.sales,
+    required this.timeFilter,
+    required this.categoryId,
+    required this.productId,
+    required this.showVoided,
+    required this.onTimeChanged,
+    required this.onCategoryChanged,
+    required this.onProductChanged,
+    required this.onShowVoidedChanged,
+    required this.onSearchChanged,
+  });
+
+  final List<SaleEntity> sales;
+  final _TimeFilter timeFilter;
+  final String? categoryId;
+  final String? productId;
+  final bool showVoided;
+  final ValueChanged<_TimeFilter> onTimeChanged;
+  final ValueChanged<String?> onCategoryChanged;
+  final ValueChanged<String?> onProductChanged;
+  final ValueChanged<bool> onShowVoidedChanged;
+  final ValueChanged<String> onSearchChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = <String, String>{};
+    final products = <String, String>{};
+    for (final sale in sales) {
+      for (final item in sale.items) {
+        if (item.categoryId != null) {
+          categories[item.categoryId!] =
+              item.categoryName ?? 'Unnamed category';
+        }
+        products[item.productId] = item.productName;
+      }
+    }
+    final activeFilters =
+        (categoryId == null ? 0 : 1) +
+        (productId == null ? 0 : 1) +
+        (showVoided ? 1 : 0);
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 44,
+                child: TextField(
+                  onChanged: onSearchChanged,
+                  style: textTheme.bodyTextMedium,
+                  decoration: InputDecoration(
+                    hintText: 'Search sales',
+                    hintStyle: textTheme.bodyTextMedium?.copyWith(
+                      color: AppColors.muted,
+                    ),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    filled: true,
+                    fillColor: AppColors.card,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: () => _showFilters(context, categories, products),
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: Text(
+                  activeFilters == 0 ? 'Filter' : 'Filter $activeFilters',
+                  style: textTheme.bodyTextSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _periodButton(context, 'Today', _TimeFilter.today),
+            const SizedBox(width: 6),
+            _periodButton(context, 'Week', _TimeFilter.sevenDays),
+            const SizedBox(width: 6),
+            _periodButton(context, 'Month', _TimeFilter.thirtyDays),
+            const SizedBox(width: 6),
+            _periodButton(context, 'Custom', _TimeFilter.custom),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showFilters(
+    BuildContext context,
+    Map<String, String> categories,
+    Map<String, String> products,
+  ) async {
+    var selectedCategory = categoryId;
+    var selectedProduct = productId;
+    var includeVoided = showVoided;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          top: false,
+          bottom: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 48,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Filter sales',
+                  style: KoshvioTheme.getTextTheme(
+                    context,
+                  ).headingSubTitle?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String?>(
+                  initialValue: selectedCategory,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Category',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('All categories'),
+                    ),
+                    for (final entry in categories.entries)
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setSheetState(() => selectedCategory = value),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: selectedProduct,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Product',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('All products'),
+                    ),
+                    for (final entry in products.entries)
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setSheetState(() => selectedProduct = value),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Include voided sales',
+                    style: KoshvioTheme.getTextTheme(context).bodyTextMedium,
+                  ),
+                  value: includeVoided,
+                  onChanged: (value) =>
+                      setSheetState(() => includeVoided = value),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          onCategoryChanged(null);
+                          onProductChanged(null);
+                          onShowVoidedChanged(false);
+                          Navigator.of(sheetContext).pop();
+                        },
+                        child: const Text('Clear'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          onCategoryChanged(selectedCategory);
+                          onProductChanged(selectedProduct);
+                          onShowVoidedChanged(includeVoided);
+                          Navigator.of(sheetContext).pop();
+                        },
+                        child: const Text('Apply filters'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _periodButton(BuildContext context, String label, _TimeFilter value) {
+    final selected = timeFilter == value;
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Expanded(
+      child: InkWell(
+        onTap: () => onTimeChanged(value),
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : AppColors.card,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: textTheme.bodyTextSmall?.copyWith(
+              color: selected ? Colors.white : AppColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SalesRecordList extends StatelessWidget {
+  const _SalesRecordList({required this.sales, required this.onTap});
+
+  final List<SaleEntity> sales;
+  final ValueChanged<SaleEntity> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    final children = <Widget>[];
+    String? previousGroup;
+    for (final sale in sales) {
+      final group = _dayLabel(sale.createdAt);
+      if (group != previousGroup) {
+        children.add(
+          Padding(
+            padding: EdgeInsets.only(
+              top: previousGroup == null ? 0 : 14,
+              bottom: 7,
+              left: 2,
+            ),
+            child: Text(
+              group,
+              style: textTheme.bodyTextSmall?.copyWith(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        );
+        previousGroup = group;
+      }
+      children.add(_SaleRecordCard(sale: sale, onTap: () => onTap(sale)));
+    }
+    return Column(children: children);
+  }
+}
+
+class _SaleRecordCard extends StatelessWidget {
+  const _SaleRecordCard({required this.sale, required this.onTap});
+
+  final SaleEntity sale;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    final customer = sale.customerName?.trim();
+    final statusLabel = sale.isVoided
+        ? 'Voided'
+        : switch (sale.paymentStatus) {
+            'paid' => 'Paid',
+            'partial' => 'Partial',
+            _ => 'Credit',
+          };
+    final statusColor = sale.isVoided
+        ? AppColors.danger
+        : sale.paymentStatus == 'paid'
+        ? AppColors.success
+        : AppColors.warning;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: sale.isVoided
+                    ? AppColors.danger.withValues(alpha: 0.25)
+                    : AppColors.border,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: sale.isVoided
+                        ? AppColors.cashOutLight
+                        : AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    sale.isVoided
+                        ? Icons.block_rounded
+                        : Icons.receipt_long_outlined,
+                    size: 21,
+                    color: sale.isVoided
+                        ? AppColors.danger
+                        : AppColors.primaryDark,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        customer == null || customer.isEmpty
+                            ? 'Walk-in customer'
+                            : customer,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyTextMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${sale.saleNumber}  •  ${sale.items.length} '
+                        'item${sale.items.length == 1 ? '' : 's'}  •  '
+                        '${_shortTime(sale.createdAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyTextSmall?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      sale.totalAmount.toStringAsFixed(2),
+                      style: textTheme.bodyTextLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: textTheme.bodyTextSmall?.copyWith(
+                          color: statusColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _dayLabel(DateTime value) {
+  final date = value.toLocal();
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(date.year, date.month, date.day);
+  final difference = today.difference(day).inDays;
+  if (difference == 0) return 'Today';
+  if (difference == 1) return 'Yesterday';
+  return '${date.year}-${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+}
+
+String _shortTime(DateTime value) {
+  final date = value.toLocal();
+  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  return '$hour:${date.minute.toString().padLeft(2, '0')} '
+      '${date.hour >= 12 ? 'PM' : 'AM'}';
+}

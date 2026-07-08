@@ -1,0 +1,386 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../../../inventory/domain/services/inventory_costing.dart';
+import '../../domain/entities/sale_entity.dart';
+import '../../domain/services/sale_calculator.dart';
+import '../models/sale_model.dart';
+
+abstract class SalesRemoteDataSource {
+  Future<List<SaleModel>> getSales(String shopId);
+  Future<SaleModel> createSale(CreateSaleRequest request);
+  Future<void> recordPayment({
+    required String saleId,
+    required double amount,
+    required String method,
+  });
+  Future<void> voidSale(String saleId);
+}
+
+class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
+  SalesRemoteDataSourceImpl({required this.firestore, required this.auth});
+
+  final FirebaseFirestore firestore;
+  final FirebaseAuth auth;
+
+  CollectionReference<Map<String, dynamic>> get _sales =>
+      firestore.collection('sales');
+  CollectionReference<Map<String, dynamic>> get _products =>
+      firestore.collection('products');
+  CollectionReference<Map<String, dynamic>> get _movements =>
+      firestore.collection('stock_movements');
+
+  @override
+  Future<List<SaleModel>> getSales(String shopId) async {
+    final snapshot = await _sales.where('shop_id', isEqualTo: shopId).get();
+    final sales = snapshot.docs
+        .map((doc) => SaleModel.fromFirestore(doc.data(), doc.id))
+        .toList();
+    sales.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return sales;
+  }
+
+  @override
+  Future<SaleModel> createSale(CreateSaleRequest request) async {
+    final userId = auth.currentUser?.uid;
+    if (userId == null) throw Exception('Please log in first');
+    if (request.items.isEmpty) throw Exception('Add at least one product');
+    if (request.items.map((item) => item.productId).toSet().length !=
+        request.items.length) {
+      throw Exception('A product can only appear once in a sale');
+    }
+
+    final saleRef = _sales.doc();
+    final saleNumber =
+        'SALE-${DateTime.now().millisecondsSinceEpoch}-${saleRef.id.substring(0, 4).toUpperCase()}';
+    final createdAt = DateTime.now();
+    late SaleModel createdSale;
+
+    await firestore.runTransaction((transaction) async {
+      final productSnapshots =
+          <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final item in request.items) {
+        productSnapshots[item.productId] = await transaction.get(
+          _products.doc(item.productId),
+        );
+      }
+
+      var resolvedBusinessId = request.businessId.trim();
+      final stockResults = <String, InventorySaleCost>{};
+      final calculationInputs = <SaleCalculationInput>[];
+      for (final item in request.items) {
+        final snapshot = productSnapshots[item.productId]!;
+        if (!snapshot.exists) {
+          throw Exception('${item.productName} no longer exists');
+        }
+        final product = snapshot.data()!;
+        if (product['shop_id'] != request.shopId) {
+          throw Exception('Product does not belong to the active shop');
+        }
+        final productBusinessId = (product['business_id'] as String? ?? '')
+            .trim();
+        if (resolvedBusinessId.isEmpty) {
+          resolvedBusinessId = productBusinessId;
+        }
+        if (product['archived'] as bool? ?? false) {
+          throw Exception('${item.productName} is archived');
+        }
+
+        final stockBefore = (product['current_stock'] as num?)?.toDouble() ?? 0;
+        final averageCost =
+            (product['purchase_price'] as num?)?.toDouble() ?? 0;
+        final inventoryValue =
+            (product['inventory_value'] as num?)?.toDouble() ??
+            (stockBefore * averageCost);
+        final stockResult = InventoryCosting.sell(
+          currentQuantity: stockBefore,
+          currentAverageUnitCost: averageCost,
+          currentInventoryValue: inventoryValue,
+          soldQuantity: item.quantity,
+          sellingUnitPrice: item.unitSellingPrice,
+        );
+        stockResults[item.productId] = stockResult;
+        calculationInputs.add(
+          SaleCalculationInput(
+            quantity: item.quantity,
+            unitSellingPrice: item.unitSellingPrice,
+            unitCost: averageCost,
+          ),
+        );
+      }
+      if (resolvedBusinessId.isEmpty) {
+        throw Exception('The active shop needs to finish its business setup');
+      }
+
+      final calculation = SaleCalculator.calculate(
+        lines: calculationInputs,
+        discount: request.discount,
+        tax: request.tax,
+        paidAmount: request.paidAmount,
+      );
+
+      final saleItems = <SaleItemModel>[];
+      for (var index = 0; index < request.items.length; index++) {
+        final input = request.items[index];
+        final product = productSnapshots[input.productId]!.data()!;
+        final stockResult = stockResults[input.productId]!;
+        final line = calculation.lines[index];
+        final stockBefore = (product['current_stock'] as num?)?.toDouble() ?? 0;
+        final inventoryValueBefore =
+            (product['inventory_value'] as num?)?.toDouble() ??
+            (stockBefore * stockResult.averageUnitCost);
+        final minStock = (product['min_stock_level'] as num?)?.toDouble() ?? 0;
+
+        transaction.update(_products.doc(input.productId), {
+          if (resolvedBusinessId.isNotEmpty &&
+              product['business_id'] != resolvedBusinessId)
+            'business_id': resolvedBusinessId,
+          'current_stock': stockResult.quantity,
+          'inventory_value': stockResult.inventoryValue,
+          'is_low_stock':
+              stockResult.quantity > 0 && stockResult.quantity <= minStock,
+          'is_out_of_stock': stockResult.quantity <= 0,
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+
+        final movementRef = _movements.doc();
+        transaction.set(movementRef, {
+          'business_id': resolvedBusinessId,
+          'shop_id': request.shopId,
+          'product_id': input.productId,
+          'sale_id': saleRef.id,
+          'type': 'sale',
+          'quantity_delta': -input.quantity,
+          'quantity_before': stockBefore,
+          'quantity_after': stockResult.quantity,
+          'unit_cost': stockResult.averageUnitCost,
+          'unit_selling_price': input.unitSellingPrice,
+          'average_cost_before': stockResult.averageUnitCost,
+          'average_cost_after': stockResult.averageUnitCost,
+          'inventory_value_before': inventoryValueBefore,
+          'inventory_value_after': stockResult.inventoryValue,
+          'cost_of_goods_sold': line.costOfGoodsSold,
+          'revenue': line.netSales,
+          'gross_profit': line.grossProfit,
+          'created_by': userId,
+          'created_at': FieldValue.serverTimestamp(),
+        });
+
+        saleItems.add(
+          SaleItemModel(
+            productId: input.productId,
+            productName: input.productName,
+            sku: input.sku,
+            categoryId: input.categoryId,
+            categoryName: input.categoryName,
+            quantity: input.quantity,
+            unitSellingPrice: input.unitSellingPrice,
+            unitCost: stockResult.averageUnitCost,
+            grossSales: line.grossSales,
+            discount: line.discount,
+            netSales: line.netSales,
+            costOfGoodsSold: line.costOfGoodsSold,
+            grossProfit: line.grossProfit,
+          ),
+        );
+      }
+
+      final saleData = {
+        'sale_number': saleNumber,
+        'business_id': resolvedBusinessId,
+        'shop_id': request.shopId,
+        'items': saleItems.map((item) => item.toMap()).toList(),
+        'item_count': saleItems.length,
+        'quantity_sold': request.items.fold<double>(
+          0,
+          (total, item) => total + item.quantity,
+        ),
+        'subtotal': calculation.subtotal,
+        'discount': calculation.discount,
+        'net_sales': calculation.netSales,
+        'tax': calculation.tax,
+        'total_amount': calculation.totalAmount,
+        'cost_of_goods_sold': calculation.costOfGoodsSold,
+        'gross_profit': calculation.grossProfit,
+        'paid_amount': calculation.paidAmount,
+        'balance_due': calculation.balanceDue,
+        'payment_method': request.paymentMethod,
+        'payment_status': calculation.paymentStatus,
+        'status': 'completed',
+        'customer_name': _clean(request.customerName),
+        'note': _clean(request.note),
+        'created_by': userId,
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+      transaction.set(saleRef, saleData);
+
+      createdSale = SaleModel(
+        id: saleRef.id,
+        saleNumber: saleNumber,
+        businessId: resolvedBusinessId,
+        shopId: request.shopId,
+        items: saleItems,
+        subtotal: calculation.subtotal,
+        discount: calculation.discount,
+        netSales: calculation.netSales,
+        tax: calculation.tax,
+        totalAmount: calculation.totalAmount,
+        costOfGoodsSold: calculation.costOfGoodsSold,
+        grossProfit: calculation.grossProfit,
+        paidAmount: calculation.paidAmount,
+        balanceDue: calculation.balanceDue,
+        paymentMethod: request.paymentMethod,
+        paymentStatus: calculation.paymentStatus,
+        status: 'completed',
+        customerName: _clean(request.customerName),
+        note: _clean(request.note),
+        createdBy: userId,
+        createdAt: createdAt,
+      );
+    });
+
+    return createdSale;
+  }
+
+  @override
+  Future<void> recordPayment({
+    required String saleId,
+    required double amount,
+    required String method,
+  }) async {
+    final userId = auth.currentUser?.uid;
+    if (userId == null) throw Exception('Please log in first');
+    if (!amount.isFinite || amount <= 0) {
+      throw Exception('Payment amount must be greater than zero');
+    }
+
+    final saleRef = _sales.doc(saleId);
+    await firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(saleRef);
+      if (!snapshot.exists) throw Exception('Sale not found');
+      final sale = snapshot.data()!;
+      if (sale['status'] == 'voided') {
+        throw Exception('Payments cannot be added to a voided sale');
+      }
+      final total = (sale['total_amount'] as num?)?.toDouble() ?? 0;
+      final paidBefore = (sale['paid_amount'] as num?)?.toDouble() ?? 0;
+      final paidAfter = paidBefore + amount;
+      if (paidAfter > total + 0.0000001) {
+        final balance = total - paidBefore;
+        throw Exception(
+          'Payment cannot exceed the balance of ${balance.toStringAsFixed(2)}',
+        );
+      }
+      final balanceAfter = (total - paidAfter).abs() < 0.0000001
+          ? 0.0
+          : total - paidAfter;
+
+      transaction.update(saleRef, {
+        'paid_amount': paidAfter,
+        'balance_due': balanceAfter,
+        'payment_status': balanceAfter == 0 ? 'paid' : 'partial',
+        'payments': FieldValue.arrayUnion([
+          {
+            'amount': amount,
+            'method': method,
+            'recorded_by': userId,
+            'recorded_at': Timestamp.now(),
+          },
+        ]),
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
+  Future<void> voidSale(String saleId) async {
+    final userId = auth.currentUser?.uid;
+    if (userId == null) throw Exception('Please log in first');
+    final saleRef = _sales.doc(saleId);
+
+    await firestore.runTransaction((transaction) async {
+      final saleSnapshot = await transaction.get(saleRef);
+      if (!saleSnapshot.exists) throw Exception('Sale not found');
+      final sale = saleSnapshot.data()!;
+      if (sale['status'] == 'voided') throw Exception('Sale is already voided');
+
+      final items = (sale['items'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SaleItemModel.fromMap)
+          .toList();
+      final productSnapshots =
+          <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final item in items) {
+        productSnapshots[item.productId] = await transaction.get(
+          _products.doc(item.productId),
+        );
+      }
+
+      for (final item in items) {
+        final snapshot = productSnapshots[item.productId]!;
+        if (!snapshot.exists) {
+          throw Exception('${item.productName} no longer exists');
+        }
+        final product = snapshot.data()!;
+        final quantityBefore =
+            (product['current_stock'] as num?)?.toDouble() ?? 0;
+        final averageCostBefore =
+            (product['purchase_price'] as num?)?.toDouble() ?? 0;
+        final inventoryValueBefore =
+            (product['inventory_value'] as num?)?.toDouble() ??
+            (quantityBefore * averageCostBefore);
+        final restored = InventoryCosting.restock(
+          currentQuantity: quantityBefore,
+          currentAverageUnitCost: averageCostBefore,
+          currentInventoryValue: inventoryValueBefore,
+          addedQuantity: item.quantity,
+          addedUnitCost: item.unitCost,
+        );
+        final minStock = (product['min_stock_level'] as num?)?.toDouble() ?? 0;
+
+        transaction.update(_products.doc(item.productId), {
+          'current_stock': restored.quantity,
+          'purchase_price': restored.averageUnitCost,
+          'inventory_value': restored.inventoryValue,
+          'is_low_stock':
+              restored.quantity > 0 && restored.quantity <= minStock,
+          'is_out_of_stock': false,
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+        transaction.set(_movements.doc(), {
+          'business_id': sale['business_id'],
+          'shop_id': sale['shop_id'],
+          'product_id': item.productId,
+          'sale_id': saleId,
+          'type': 'sale_void',
+          'quantity_delta': item.quantity,
+          'quantity_before': quantityBefore,
+          'quantity_after': restored.quantity,
+          'unit_cost': item.unitCost,
+          'average_cost_before': averageCostBefore,
+          'average_cost_after': restored.averageUnitCost,
+          'inventory_value_before': inventoryValueBefore,
+          'inventory_value_after': restored.inventoryValue,
+          'cost_of_goods_sold': -item.costOfGoodsSold,
+          'revenue': -item.netSales,
+          'gross_profit': -item.grossProfit,
+          'created_by': userId,
+          'created_at': FieldValue.serverTimestamp(),
+        });
+      }
+
+      transaction.update(saleRef, {
+        'status': 'voided',
+        'voided_by': userId,
+        'voided_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  String? _clean(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+}

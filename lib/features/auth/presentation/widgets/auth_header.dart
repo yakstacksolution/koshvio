@@ -23,7 +23,7 @@ class AuthHeader extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           child: Image.asset(
-            'assets/logo/kosh_vio_logo.png',
+            'assets/logo/koshvioappicon_cropped.png',
             fit: BoxFit.contain,
           ),
         ),

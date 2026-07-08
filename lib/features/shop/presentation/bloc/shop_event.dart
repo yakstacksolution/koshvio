@@ -13,6 +13,7 @@ class CreateShopRequested extends ShopEvent {
   final String shopType;
   final String address;
   final String registrationNumber;
+  final String? logoUrl;
 
   const CreateShopRequested({
     required this.name,
@@ -20,11 +21,18 @@ class CreateShopRequested extends ShopEvent {
     required this.shopType,
     required this.address,
     required this.registrationNumber,
+    this.logoUrl,
   });
 
   @override
-  List<Object?> get props =>
-      [name, category, shopType, address, registrationNumber];
+  List<Object?> get props => [
+    name,
+    category,
+    shopType,
+    address,
+    registrationNumber,
+    logoUrl,
+  ];
 }
 
 class UpdateShopRequested extends ShopEvent {
@@ -34,6 +42,7 @@ class UpdateShopRequested extends ShopEvent {
   final String shopType;
   final String address;
   final String registrationNumber;
+  final String? logoUrl;
 
   const UpdateShopRequested({
     required this.shopId,
@@ -42,11 +51,19 @@ class UpdateShopRequested extends ShopEvent {
     required this.shopType,
     required this.address,
     required this.registrationNumber,
+    this.logoUrl,
   });
 
   @override
-  List<Object?> get props =>
-      [shopId, name, category, shopType, address, registrationNumber];
+  List<Object?> get props => [
+    shopId,
+    name,
+    category,
+    shopType,
+    address,
+    registrationNumber,
+    logoUrl,
+  ];
 }
 
 class LoadUserShopsRequested extends ShopEvent {

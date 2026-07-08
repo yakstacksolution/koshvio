@@ -31,6 +31,14 @@ import 'features/inventory/domain/repositories/unit_repository.dart';
 import 'features/inventory/presentation/bloc/category/category_bloc.dart';
 import 'features/inventory/presentation/bloc/product/product_bloc.dart';
 import 'features/inventory/presentation/bloc/unit/unit_bloc.dart';
+import 'features/members/data/datasources/member_remote_data_source.dart';
+import 'features/members/data/repositories/member_repository_impl.dart';
+import 'features/members/domain/repositories/member_repository.dart';
+import 'features/members/presentation/bloc/member_bloc.dart';
+import 'features/sales/data/datasources/sales_remote_data_source.dart';
+import 'features/sales/data/repositories/sales_repository_impl.dart';
+import 'features/sales/domain/repositories/sales_repository.dart';
+import 'features/sales/presentation/bloc/sales_bloc.dart';
 
 final sl = GetIt.instance;
 
@@ -44,21 +52,15 @@ void setupDependencies() {
 
   // Data sources
   sl.registerLazySingleton<AuthRemoteDataSource>(
-    () => AuthRemoteDataSourceImpl(
-      auth: sl(),
-      firestore: sl(),
-      cloudinary: sl(),
-    ),
+    () =>
+        AuthRemoteDataSourceImpl(auth: sl(), firestore: sl(), cloudinary: sl()),
   );
 
   // Repositories
   sl.registerLazySingleton<AuthRepository>(() => AuthRepositoryImpl(sl()));
   sl.registerLazySingleton<ShopRepository>(
     () => ShopRepositoryImpl(
-      ShopRemoteDataSourceImpl(
-        auth: sl(),
-        firestore: sl(),
-      ),
+      ShopRemoteDataSourceImpl(auth: sl(), firestore: sl()),
     ),
   );
   sl.registerLazySingleton<UnitRepository>(
@@ -74,6 +76,14 @@ void setupDependencies() {
         auth: sl(),
         cloudinary: sl(),
       ),
+    ),
+  );
+  sl.registerLazySingleton<MemberRepository>(
+    () => MemberRepositoryImpl(MemberRemoteDataSourceImpl(firestore: sl())),
+  );
+  sl.registerLazySingleton<SalesRepository>(
+    () => SalesRepositoryImpl(
+      SalesRemoteDataSourceImpl(firestore: sl(), auth: sl()),
     ),
   );
 
@@ -100,15 +110,13 @@ void setupDependencies() {
   sl.registerFactory(() => ProfileBloc(updateProfile: sl()));
   // Singleton so the active shop selection is shared across the whole app.
   sl.registerLazySingleton(
-    () => ShopBloc(
-      createShop: sl(),
-      getUserShops: sl(),
-      repository: sl(),
-    ),
+    () => ShopBloc(createShop: sl(), getUserShops: sl(), repository: sl()),
   );
 
   // Inventory blocs.
   sl.registerFactory(() => UnitBloc(repository: sl()));
   sl.registerFactory(() => CategoryBloc(repository: sl()));
   sl.registerFactory(() => ProductBloc(repository: sl()));
+  sl.registerFactory(() => MemberBloc(repository: sl()));
+  sl.registerFactory(() => SalesBloc(repository: sl()));
 }

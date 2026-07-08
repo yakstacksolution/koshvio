@@ -10,6 +10,7 @@ abstract class ShopRepository {
     required String shopType,
     required String address,
     required String registrationNumber,
+    String? logoUrl,
   });
 
   Future<Either<Failure, List<ShopEntity>>> getUserShops();

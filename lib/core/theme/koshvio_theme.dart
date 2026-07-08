@@ -79,6 +79,23 @@ class KoshvioTheme {
         ),
       ),
 
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        elevation: 3,
+        focusElevation: 4,
+        hoverElevation: 4,
+        highlightElevation: 2,
+        iconSize: 20,
+        shape: const StadiumBorder(),
+        extendedPadding: const EdgeInsets.symmetric(horizontal: 18),
+        extendedTextStyle: GoogleFonts.poppins(
+          color: Colors.white,
+          fontSize: AppFontSizes.bodyTextMedium,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+
       elevatedButtonTheme: getElevatedButtonTheme(context),
 
       textButtonTheme: TextButtonThemeData(
@@ -95,9 +112,7 @@ class KoshvioTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primary,
           side: const BorderSide(color: AppColors.primary),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       ),
 

@@ -1,19 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 
 class KoshvioNavItem {
-  /// Inactive (outline) icon.
-  final IconData icon;
-
-  /// Active (filled) icon.
-  final IconData activeIcon;
+  final String iconAsset;
+  final String activeIconAsset;
   final String label;
 
   const KoshvioNavItem({
-    required this.icon,
-    required this.activeIcon,
+    required this.iconAsset,
+    required this.activeIconAsset,
     required this.label,
   });
 }
@@ -135,12 +133,40 @@ class _NavBarItemState extends State<_NavBarItem>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(
-                  widget.isActive ? widget.item.activeIcon : widget.item.icon,
-                  size: 20,
-                  color: widget.isActive
-                      ? Colors.white
-                      : AppColors.textSecondary,
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  switchInCurve: Curves.easeOutBack,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: Tween<double>(
+                        begin: 0.82,
+                        end: 1,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: Image.asset(
+                    widget.isActive
+                        ? widget.item.activeIconAsset
+                        : widget.item.iconAsset,
+                    key: ValueKey(
+                      widget.isActive
+                          ? widget.item.activeIconAsset
+                          : widget.item.iconAsset,
+                    ),
+                    width: 20,
+                    height: 20,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                    gaplessPlayback: true,
+                    excludeFromSemantics: true,
+                    color: widget.isActive
+                        ? Colors.white
+                        : AppColors.textSecondary,
+                    colorBlendMode: BlendMode.srcIn,
+                  ),
                 ),
                 AnimatedSize(
                   duration: const Duration(milliseconds: 220),

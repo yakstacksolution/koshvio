@@ -5,10 +5,11 @@ import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../auth/presentation/pages/login_page.dart';
 import '../../../inventory/presentation/pages/inventory_dashboard_page.dart';
+import '../../../reports/presentation/pages/reports_dashboard_page.dart';
+import '../../../sales/presentation/pages/sales_dashboard_page.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_event.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
-import '../widgets/coming_soon_view.dart';
 import '../widgets/koshvio_bottom_nav_bar.dart';
 import 'tabs/home_tab.dart';
 import 'tabs/profile_tab.dart';
@@ -22,49 +23,72 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   int _currentIndex = 0;
+  late final PageController _pageController;
+  late final List<Widget> _tabs;
+  bool _navIconsPrecached = false;
 
   @override
   void initState() {
     super.initState();
+    _pageController = PageController();
+    _tabs = [
+      _RetainedDashboardTab(child: HomeTab(onSelectTab: _selectTab)),
+      const _RetainedDashboardTab(child: SalesDashboardPage()),
+      const _RetainedDashboardTab(child: InventoryDashboardPage()),
+      const _RetainedDashboardTab(child: ReportsDashboardPage()),
+      const _RetainedDashboardTab(child: ProfileTab()),
+    ];
+
     final shopBloc = context.read<ShopBloc>();
     if (shopBloc.state.status == ShopStatus.initial) {
       shopBloc.add(const LoadUserShopsRequested());
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_navIconsPrecached) return;
+    _navIconsPrecached = true;
+
+    for (final item in _navItems) {
+      precacheImage(AssetImage(item.iconAsset), context);
+      precacheImage(AssetImage(item.activeIconAsset), context);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
   static const _navItems = [
     KoshvioNavItem(
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home_rounded,
+      iconAsset: 'assets/icons/home.png',
+      activeIconAsset: 'assets/icons/home_fill.png',
       label: 'Home',
     ),
     KoshvioNavItem(
-      icon: Icons.receipt_long_outlined,
-      activeIcon: Icons.receipt_long_rounded,
-      label: 'Transactions',
+      iconAsset: 'assets/icons/sales.png',
+      activeIconAsset: 'assets/icons/sales_fill.png',
+      label: 'Sales',
     ),
     KoshvioNavItem(
-      icon: Icons.inventory_2_outlined,
-      activeIcon: Icons.inventory_2_rounded,
+      iconAsset: 'assets/icons/Inventory.png',
+      activeIconAsset: 'assets/icons/inventory_fill.png',
       label: 'Inventory',
     ),
     KoshvioNavItem(
-      icon: Icons.person_outline_rounded,
-      activeIcon: Icons.person_rounded,
+      iconAsset: 'assets/icons/report.png',
+      activeIconAsset: 'assets/icons/report_fill.png',
+      label: 'Reports',
+    ),
+    KoshvioNavItem(
+      iconAsset: 'assets/icons/user.png',
+      activeIconAsset: 'assets/icons/user_fill.png',
       label: 'Profile',
     ),
-  ];
-
-  static const _tabs = <Widget>[
-    HomeTab(),
-    ComingSoonView(
-      icon: Icons.receipt_long_outlined,
-      title: 'Transactions',
-      subtitle:
-          'Record and track your cash in and cash out.\nThis feature is coming soon.',
-    ),
-    InventoryDashboardPage(),
-    ProfileTab(),
   ];
 
   @override
@@ -80,31 +104,73 @@ class _DashboardPageState extends State<DashboardPage> {
       },
       child: Scaffold(
         backgroundColor: AppColors.background,
-        body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.015),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: KeyedSubtree(
-            key: ValueKey(_currentIndex),
-            child: _tabs[_currentIndex],
-          ),
+        body: PageView(
+          controller: _pageController,
+          physics: const NeverScrollableScrollPhysics(),
+          onPageChanged: (index) {
+            if (index != _currentIndex) {
+              setState(() => _currentIndex = index);
+            }
+          },
+          children: _tabs,
         ),
-        bottomNavigationBar: KoshvioBottomNavBar(
-          currentIndex: _currentIndex,
-          items: _navItems,
-          onTap: (index) => setState(() => _currentIndex = index),
+        bottomNavigationBar: RepaintBoundary(
+          child: KoshvioBottomNavBar(
+            currentIndex: _currentIndex,
+            items: _navItems,
+            onTap: _selectTab,
+          ),
         ),
       ),
     );
+  }
+
+  void _selectTab(int index) {
+    if (index < 0 || index >= _navItems.length || index == _currentIndex) {
+      return;
+    }
+    setState(() => _currentIndex = index);
+
+    if (!_pageController.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageController.hasClients) {
+          _pageController.jumpToPage(index);
+        }
+      });
+      return;
+    }
+
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _pageController.jumpToPage(index);
+      return;
+    }
+
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+}
+
+class _RetainedDashboardTab extends StatefulWidget {
+  const _RetainedDashboardTab({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RetainedDashboardTab> createState() => _RetainedDashboardTabState();
+}
+
+class _RetainedDashboardTabState extends State<_RetainedDashboardTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return RepaintBoundary(child: widget.child);
   }
 }

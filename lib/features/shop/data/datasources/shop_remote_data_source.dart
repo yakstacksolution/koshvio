@@ -10,6 +10,7 @@ abstract class ShopRemoteDataSource {
     required String shopType,
     required String address,
     required String registrationNumber,
+    String? logoUrl,
   });
 
   Future<List<ShopModel>> getUserShops();
@@ -41,6 +42,7 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
     required String shopType,
     required String address,
     required String registrationNumber,
+    String? logoUrl,
   }) async {
     try {
       final user = auth.currentUser;
@@ -55,6 +57,7 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
       final businessRef = firestore.collection('businesses').doc();
       batch.set(businessRef, {
         'name': name,
+        'logo_url': logoUrl,
         'owner_id': userId,
         'created_by': userId,
         'created_at': FieldValue.serverTimestamp(),
@@ -83,6 +86,7 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
         shopType: shopType,
         address: address,
         registrationNumber: registrationNumber,
+        logoUrl: logoUrl,
         userId: userId,
         createdAt: now,
       );
@@ -149,9 +153,27 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
           .where('user_id', isEqualTo: userId)
           .get();
 
-      final shops = querySnapshot.docs
+      var shops = querySnapshot.docs
           .map((doc) => ShopModel.fromFirestore(doc.data(), doc.id))
           .toList();
+
+      // One-time upgrade: shops created before the business/roles layer have
+      // no business_id. Give each a business, owner membership, and seeded
+      // units + settings so inventory & members work for them too.
+      final needsUpgrade = shops.where((s) => s.businessId.isEmpty).toList();
+      if (needsUpgrade.isNotEmpty) {
+        for (final shop in needsUpgrade) {
+          await _backfillBusiness(shop, userId);
+        }
+        // Re-read so the returned models carry their new business_id.
+        final refreshed = await firestore
+            .collection('shops')
+            .where('user_id', isEqualTo: userId)
+            .get();
+        shops = refreshed.docs
+            .map((doc) => ShopModel.fromFirestore(doc.data(), doc.id))
+            .toList();
+      }
 
       // Sort newest first (client-side to avoid a composite index).
       shops.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -159,6 +181,77 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
     } catch (e) {
       throw Exception('Failed to fetch user shops: $e');
     }
+  }
+
+  /// Creates the business/owner/units/settings for a legacy shop that predates
+  /// the business layer, then stamps its business_id.
+  Future<void> _backfillBusiness(ShopModel shop, String userId) async {
+    final user = auth.currentUser;
+    final batch = firestore.batch();
+
+    final businessRef = firestore.collection('businesses').doc();
+    batch.set(businessRef, {
+      'name': shop.name,
+      'owner_id': userId,
+      'created_by': userId,
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+
+    final memberRef = businessRef.collection('members').doc(userId);
+    batch.set(memberRef, {
+      'uid': userId,
+      'name': user?.displayName ?? '',
+      'email': user?.email ?? '',
+      'role': 'owner',
+      'active': true,
+      'created_at': FieldValue.serverTimestamp(),
+    });
+
+    batch.update(firestore.collection('shops').doc(shop.id), {
+      'business_id': businessRef.id,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+
+    const systemUnits = <List<String>>[
+      ['Piece', 'pc'],
+      ['Kilogram', 'kg'],
+      ['Gram', 'g'],
+      ['Litre', 'L'],
+      ['Packet', 'pkt'],
+      ['Box', 'box'],
+      ['Dozen', 'dz'],
+      ['Meter', 'm'],
+    ];
+    for (final unit in systemUnits) {
+      final unitRef = firestore.collection('units').doc();
+      batch.set(unitRef, {
+        'business_id': businessRef.id,
+        'shop_id': shop.id,
+        'name': unit[0],
+        'short_name': unit[1],
+        'is_system': true,
+        'active': true,
+        'created_by': userId,
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    }
+
+    final settingsRef = firestore.collection('inventory_settings').doc(shop.id);
+    batch.set(settingsRef, {
+      'business_id': businessRef.id,
+      'shop_id': shop.id,
+      'allow_negative_stock': false,
+      'expiry_alert_days': 7,
+      'sku_prefix': '',
+      'auto_sku': true,
+      'default_valuation_method': 'weighted_average',
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+
+    await batch.commit();
   }
 
   @override

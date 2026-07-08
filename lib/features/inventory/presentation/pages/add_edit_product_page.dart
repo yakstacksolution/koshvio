@@ -181,7 +181,6 @@ class _ProductFormState extends State<_ProductForm> {
       bloc.add(
         EditProductRequested(widget.product!.id, {
           'name': _name.text.trim(),
-          'sku': _sku.text.trim(),
           'barcode': _barcode.text.trim().isEmpty ? null : _barcode.text.trim(),
           'category_id': _categoryId,
           'brand': _brand.text.trim().isEmpty ? null : _brand.text.trim(),
@@ -277,23 +276,33 @@ class _ProductFormState extends State<_ProductForm> {
                           labelText: 'SKU',
                           hintText: 'SKU code',
                           icon: Icons.qr_code_2_rounded,
+                          enabled: !_isEditing,
+                          suffixIcon: _isEditing
+                              ? const Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 18,
+                                  color: AppColors.muted,
+                                )
+                              : null,
                           validator: (v) => (v == null || v.trim().isEmpty)
                               ? 'SKU is required'
                               : null,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 72,
-                        height: 56,
-                        child: CustomButton(
-                          text: 'Auto',
-                          onPressed: _autoSku,
-                          isOutlined: true,
-                          minWidth: 64,
-                          minHeight: 56,
+                      if (!_isEditing) ...[
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 72,
+                          height: 56,
+                          child: CustomButton(
+                            text: 'Auto',
+                            onPressed: _autoSku,
+                            isOutlined: true,
+                            minWidth: 64,
+                            minHeight: 56,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 14),

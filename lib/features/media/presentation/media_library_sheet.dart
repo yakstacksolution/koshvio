@@ -40,12 +40,16 @@ Future<List<UploadRef>?> showVendorMediaLibrarySheet({
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => MediaLibrarySheet(
-      title: title,
-      subtitle: subtitle,
-      allowedExtensions: allowedExtensions,
-      allowMultiple: allowMultiple,
-      initiallySelected: initiallySelected,
+    builder: (_) => SafeArea(
+      top: false,
+      bottom: true,
+      child: MediaLibrarySheet(
+        title: title,
+        subtitle: subtitle,
+        allowedExtensions: allowedExtensions,
+        allowMultiple: allowMultiple,
+        initiallySelected: initiallySelected,
+      ),
     ),
   );
 }

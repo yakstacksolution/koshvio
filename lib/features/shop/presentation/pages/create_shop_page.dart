@@ -7,6 +7,7 @@ import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/widgets/custom_dropdown.dart';
 import '../../../../core/widgets/custom_text_field.dart';
+import '../../../media/presentation/media_library_sheet.dart';
 import '../../domain/entities/shop_entity.dart';
 import '../bloc/shop_bloc.dart';
 import '../bloc/shop_event.dart';
@@ -31,6 +32,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
   final TextEditingController _shopTypeController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _registrationController = TextEditingController();
+  String? _logoUrl;
 
   static const List<String> _storeCategories = [
     'Grocery',
@@ -55,6 +57,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
     _nameController.text = shop.name;
     _addressController.text = shop.address;
     _registrationController.text = shop.registrationNumber;
+    _logoUrl = shop.logoUrl;
 
     if (_shopTypes.contains(shop.shopType)) {
       _shopTypeController.text = shop.shopType;
@@ -67,6 +70,24 @@ class _CreateShopPageState extends State<CreateShopPage> {
       _categoryController.text = 'Other';
       _customCategoryController.text = shop.category;
     }
+  }
+
+  Future<void> _pickLogo() async {
+    final currentUrl = _logoUrl;
+    final selected = await showVendorMediaLibrarySheet(
+      context: context,
+      allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
+      allowMultiple: false,
+      title: 'Select Company Picture',
+      subtitle: 'Choose a logo or company profile picture from your media.',
+      initiallySelected: currentUrl == null || currentUrl.isEmpty
+          ? const <UploadRef>[]
+          : <UploadRef>[
+              UploadRef(name: 'Company picture', remoteUrl: currentUrl),
+            ],
+    );
+    if (!mounted || selected == null || selected.isEmpty) return;
+    setState(() => _logoUrl = selected.first.remoteUrl);
   }
 
   @override
@@ -96,6 +117,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
           shopType: _shopTypeController.text.trim(),
           address: _addressController.text.trim(),
           registrationNumber: _registrationController.text.trim(),
+          logoUrl: _logoUrl,
         ),
       );
     } else {
@@ -106,6 +128,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
           shopType: _shopTypeController.text.trim(),
           address: _addressController.text.trim(),
           registrationNumber: _registrationController.text.trim(),
+          logoUrl: _logoUrl,
         ),
       );
     }
@@ -166,6 +189,14 @@ class _CreateShopPageState extends State<CreateShopPage> {
                     style: textTheme.bodyTextSmall?.copyWith(
                       color: AppColors.textSecondary,
                     ),
+                  ),
+                  const SizedBox(height: 22),
+                  _CompanyPicturePicker(
+                    imageUrl: _logoUrl,
+                    onTap: _pickLogo,
+                    onRemove: _logoUrl == null
+                        ? null
+                        : () => setState(() => _logoUrl = null),
                   ),
                   const SizedBox(height: 24),
                   CustomTextField(
@@ -294,6 +325,153 @@ class _CreateShopPageState extends State<CreateShopPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CompanyPicturePicker extends StatelessWidget {
+  const _CompanyPicturePicker({
+    required this.imageUrl,
+    required this.onTap,
+    required this.onRemove,
+  });
+
+  final String? imageUrl;
+  final VoidCallback onTap;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    final hasImage = imageUrl != null && imageUrl!.trim().isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Semantics(
+            button: true,
+            label: hasImage
+                ? 'Change company profile picture'
+                : 'Add company profile picture',
+            child: Material(
+              color: AppColors.primaryLight,
+              shape: const CircleBorder(),
+              child: InkWell(
+                onTap: onTap,
+                customBorder: const CircleBorder(),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: const BoxDecoration(shape: BoxShape.circle),
+                      child: hasImage
+                          ? Image.network(
+                              imageUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const _CompanyImagePlaceholder(),
+                            )
+                          : const _CompanyImagePlaceholder(),
+                    ),
+                    Positioned(
+                      right: -1,
+                      bottom: -1,
+                      child: Container(
+                        width: 25,
+                        height: 25,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_rounded,
+                          size: 13,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Company picture',
+                  style: textTheme.bodyTextMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  hasImage
+                      ? 'Tap to choose a different image'
+                      : 'Add a logo customers can recognize',
+                  style: textTheme.bodyTextSmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: onTap,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(hasImage ? 'Change picture' : 'Choose media'),
+                    ),
+                    if (onRemove != null) ...[
+                      const SizedBox(width: 16),
+                      TextButton(
+                        onPressed: onRemove,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.danger,
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Remove'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompanyImagePlaceholder extends StatelessWidget {
+  const _CompanyImagePlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: AppColors.primaryLight,
+      child: Icon(
+        Icons.storefront_rounded,
+        size: 31,
+        color: AppColors.primaryDark,
       ),
     );
   }

@@ -17,6 +17,7 @@ class ShopRepositoryImpl implements ShopRepository {
     required String shopType,
     required String address,
     required String registrationNumber,
+    String? logoUrl,
   }) async {
     try {
       final shop = await remoteDataSource.createShop(
@@ -25,6 +26,7 @@ class ShopRepositoryImpl implements ShopRepository {
         shopType: shopType,
         address: address,
         registrationNumber: registrationNumber,
+        logoUrl: logoUrl,
       );
       return Right(shop);
     } catch (e) {

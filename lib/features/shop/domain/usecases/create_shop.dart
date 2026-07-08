@@ -18,6 +18,7 @@ class CreateShop implements UseCase<ShopEntity, CreateShopParams> {
       shopType: params.shopType,
       address: params.address,
       registrationNumber: params.registrationNumber,
+      logoUrl: params.logoUrl,
     );
   }
 }
@@ -28,6 +29,7 @@ class CreateShopParams {
   final String shopType;
   final String address;
   final String registrationNumber;
+  final String? logoUrl;
 
   CreateShopParams({
     required this.name,
@@ -35,5 +37,6 @@ class CreateShopParams {
     required this.shopType,
     required this.address,
     required this.registrationNumber,
+    this.logoUrl,
   });
 }

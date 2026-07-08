@@ -3,9 +3,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Each signed-in user can read and write only their own profile document.
+    // Any signed-in user can read profiles (needed to add members by email),
+    // but can only write their own profile document.
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
     }
 
     // Shops collection rules
@@ -74,6 +76,14 @@ service cloud.firestore {
       allow create: if bizMember(request.resource.data.business_id)
                     && request.resource.data.created_by == request.auth.uid;
       allow update, delete: if false; // immutable ledger
+    }
+
+    match /sales/{id} {
+      allow read:   if bizMember(resource.data.business_id);
+      allow create: if bizMember(request.resource.data.business_id)
+                    && request.resource.data.created_by == request.auth.uid;
+      allow update: if bizMember(resource.data.business_id);
+      allow delete: if false;
     }
 
     match /product_batches/{id} {

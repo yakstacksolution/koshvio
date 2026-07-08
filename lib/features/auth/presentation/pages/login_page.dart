@@ -59,7 +59,7 @@ class _LoginPageState extends State<LoginPage> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: BlocConsumer<AuthBloc, AuthState>(
-        listener: (context, state) { 
+        listener: (context, state) {
           if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
           if (state is Authenticated) {
             AppUtils.showSnackBar(
@@ -236,74 +236,80 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
   @override
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-        decoration: const BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    return SafeArea(
+      top: false,
+      bottom: true,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+          decoration: const BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          ),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Reset password',
-                style: textTheme.headingSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                const SizedBox(height: 20),
+                Text(
+                  'Reset password',
+                  style: textTheme.headingSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                "Enter your account email and we'll send you a link to reset your password.",
-                style: textTheme.bodyTextMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                  height: 1.4,
+                const SizedBox(height: 6),
+                Text(
+                  "Enter your account email and we'll send you a link to reset your password.",
+                  style: textTheme.bodyTextMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              CustomTextField(
-                controller: _emailController,
-                labelText: 'Email Address',
-                hintText: 'Enter your email',
-                icon: Icons.email_outlined,
-                isRequired: false,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _sendResetLink(),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'Please enter your email';
-                  }
-                  if (!_LoginPageState._emailRegExp.hasMatch(v.trim())) {
-                    return 'Enter a valid email';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 20),
-              CustomButton(
-                text: 'Send Reset Link',
-                onPressed: _sendResetLink,
-                minHeight: 50,
-                fontSize: 15,
-              ),
-            ],
+                const SizedBox(height: 20),
+                CustomTextField(
+                  controller: _emailController,
+                  labelText: 'Email Address',
+                  hintText: 'Enter your email',
+                  icon: Icons.email_outlined,
+                  isRequired: false,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _sendResetLink(),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Please enter your email';
+                    }
+                    if (!_LoginPageState._emailRegExp.hasMatch(v.trim())) {
+                      return 'Enter a valid email';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 20),
+                CustomButton(
+                  text: 'Send Reset Link',
+                  onPressed: _sendResetLink,
+                  minHeight: 50,
+                  fontSize: 15,
+                ),
+              ],
+            ),
           ),
         ),
       ),

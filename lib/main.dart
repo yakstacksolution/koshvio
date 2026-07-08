@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/theme/koshvio_theme.dart';
+import 'firebase_options.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/auth/presentation/bloc/auth_event.dart';
 import 'features/auth/presentation/bloc/auth_state.dart';
@@ -17,7 +18,9 @@ import 'injection_container.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   setupDependencies();
   runApp(const MyApp());
 }
@@ -434,7 +437,7 @@ class _AnimatedLogo extends StatelessWidget {
                     child: Transform.scale(
                       scale: 1.45,
                       child: Image.asset(
-                        'assets/logo/kosh_vio_logo.png',
+                        'assets/logo/koshvioappicon_cropped.png',
                         fit: BoxFit.contain,
                         semanticLabel: 'Koshvio logo',
                       ),

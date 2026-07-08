@@ -12,6 +12,7 @@ import '../../../../auth/presentation/bloc/auth_state.dart';
 import '../../../../auth/presentation/pages/edit_profile_page.dart';
 import '../../../../inventory/presentation/pages/category_management_page.dart';
 import '../../../../inventory/presentation/pages/unit_management_page.dart';
+import '../../../../members/presentation/pages/member_management_page.dart';
 import '../../../../shop/domain/entities/shop_entity.dart';
 import '../../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../../shop/presentation/bloc/shop_event.dart';
@@ -152,6 +153,19 @@ class _ProfileTabState extends State<ProfileTab> {
                 const SizedBox(height: 20),
 
                 _SectionGroup(
+                  label: 'Team',
+                  items: [
+                    _ProfileItem(
+                      title: 'Members',
+                      icon: Icons.group_outlined,
+                      onTap: _openMembers,
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                _SectionGroup(
                   label: 'Settings',
                   items: [
                     _ProfileItem(
@@ -202,6 +216,23 @@ class _ProfileTabState extends State<ProfileTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openMembers() {
+    final shop = context.read<ShopBloc>().state.activeShop;
+    if (shop == null || shop.businessId.isEmpty) {
+      AppUtils.showSnackBar(
+        context,
+        MsgType.info,
+        'Create or select a shop first',
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MemberManagementPage(businessId: shop.businessId),
       ),
     );
   }
@@ -598,15 +629,28 @@ class _ShopRow extends StatelessWidget {
               Container(
                 width: 38,
                 height: 38,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: isActive ? AppColors.primary : AppColors.primaryLight,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  Icons.storefront_rounded,
-                  color: isActive ? Colors.white : AppColors.primaryDark,
-                  size: 21,
-                ),
+                child: shop.logoUrl != null && shop.logoUrl!.trim().isNotEmpty
+                    ? Image.network(
+                        shop.logoUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.storefront_rounded,
+                          color: isActive
+                              ? Colors.white
+                              : AppColors.primaryDark,
+                          size: 21,
+                        ),
+                      )
+                    : Icon(
+                        Icons.storefront_rounded,
+                        color: isActive ? Colors.white : AppColors.primaryDark,
+                        size: 21,
+                      ),
               ),
               const SizedBox(width: 14),
               Expanded(
