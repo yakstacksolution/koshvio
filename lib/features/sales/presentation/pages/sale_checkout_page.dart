@@ -82,7 +82,6 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
       );
       final paidAmount = switch (_paymentChoice) {
         'paid' => base.totalAmount,
-        'unpaid' => 0.0,
         _ => _value(_paidAmount),
       };
       return SaleCalculator.calculate(
@@ -395,18 +394,11 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                       icon: Icon(Icons.check_circle_outline, size: 17),
                     ),
                     ButtonSegment(value: 'partial', label: Text('Partial')),
-                    ButtonSegment(value: 'unpaid', label: Text('Credit')),
                   ],
                   selected: {_paymentChoice},
                   showSelectedIcon: false,
-                  onSelectionChanged: (value) => setState(() {
-                    _paymentChoice = value.first;
-                    if (_paymentChoice == 'unpaid') {
-                      _paymentMethod = 'credit';
-                    } else if (_paymentMethod == 'credit') {
-                      _paymentMethod = 'cash';
-                    }
-                  }),
+                  onSelectionChanged: (value) =>
+                      setState(() => _paymentChoice = value.first),
                 ),
                 if (_paymentChoice == 'partial') ...[
                   const SizedBox(height: 14),
@@ -423,46 +415,34 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                   ),
                 ],
                 const SizedBox(height: 14),
-                if (_paymentChoice == 'unpaid')
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.warning.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.schedule_rounded, color: AppColors.warning),
-                        SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            'The full amount will be recorded as customer credit.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final method in const [
-                        ('cash', 'Cash', Icons.payments_outlined),
-                        ('card', 'Card', Icons.credit_card_rounded),
-                        ('bank', 'Bank', Icons.account_balance_outlined),
-                        ('digital', 'Wallet', Icons.wallet_outlined),
-                      ])
-                        ChoiceChip(
-                          avatar: Icon(method.$3, size: 17),
-                          label: Text(method.$2),
-                          selected: _paymentMethod == method.$1,
-                          onSelected: (_) =>
-                              setState(() => _paymentMethod = method.$1),
-                        ),
-                    ],
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final method in const [
+                      ('cash', 'Cash', Icons.payments_outlined),
+                      ('digital', 'Wallet', Icons.wallet_outlined),
+                    ])
+                      Builder(
+                        builder: (context) {
+                          final selected = _paymentMethod == method.$1;
+                          return ChoiceChip(
+                            avatar: Icon(
+                              method.$3,
+                              size: 17,
+                              color: selected
+                                  ? AppColors.primary
+                                  : AppColors.textSecondary,
+                            ),
+                            label: Text(method.$2),
+                            selected: selected,
+                            onSelected: (_) =>
+                                setState(() => _paymentMethod = method.$1),
+                          );
+                        },
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -635,7 +615,7 @@ class _CustomerDetailsCardState extends State<_CustomerDetailsCard> {
           CustomTextField(
             controller: widget.noteController,
             labelText: 'Sale note',
-            hintText: 'Delivery, warranty, credit note, etc.',
+            hintText: 'Delivery, warranty, customer request, etc.',
             icon: Icons.notes_rounded,
             minLines: 2,
             maxLines: 3,

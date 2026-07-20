@@ -1,6 +1,8 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/pagination/paginated.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../../domain/repositories/sales_repository.dart';
 
@@ -18,6 +20,10 @@ class LoadSalesRequested extends SalesEvent {
 
   @override
   List<Object?> get props => [shopId];
+}
+
+class LoadMoreSalesRequested extends SalesEvent {
+  const LoadMoreSalesRequested();
 }
 
 class VoidSaleRequested extends SalesEvent {
@@ -66,6 +72,9 @@ class SalesState extends Equatable {
     this.sales = const [],
     this.shopId,
     this.errorMessage,
+    this.hasReachedMax = false,
+    this.isLoadingMore = false,
+    this.cursor,
   });
 
   final SalesStatus status;
@@ -73,28 +82,47 @@ class SalesState extends Equatable {
   final String? shopId;
   final String? errorMessage;
 
+  /// Pagination bookkeeping.
+  final bool hasReachedMax;
+  final bool isLoadingMore;
+  final DocumentSnapshot? cursor;
+
   SalesState copyWith({
     SalesStatus? status,
     List<SaleEntity>? sales,
     String? shopId,
     String? errorMessage,
     bool clearError = false,
+    bool? hasReachedMax,
+    bool? isLoadingMore,
+    DocumentSnapshot? cursor,
   }) {
     return SalesState(
       status: status ?? this.status,
       sales: sales ?? this.sales,
       shopId: shopId ?? this.shopId,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      hasReachedMax: hasReachedMax ?? this.hasReachedMax,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      cursor: cursor ?? this.cursor,
     );
   }
 
   @override
-  List<Object?> get props => [status, sales, shopId, errorMessage];
+  List<Object?> get props => [
+    status,
+    sales,
+    shopId,
+    errorMessage,
+    hasReachedMax,
+    isLoadingMore,
+  ];
 }
 
 class SalesBloc extends Bloc<SalesEvent, SalesState> {
   SalesBloc({required this.repository}) : super(const SalesState()) {
     on<LoadSalesRequested>(_onLoad);
+    on<LoadMoreSalesRequested>(_onLoadMore);
     on<VoidSaleRequested>(_onVoid);
     on<SaleCreatedApplied>(_onSaleCreatedApplied);
     on<SalePaymentApplied>(_onSalePaymentApplied);
@@ -122,13 +150,62 @@ class SalesBloc extends Bloc<SalesEvent, SalesState> {
           errorMessage: failure.message,
         ),
       ),
-      (sales) => emit(
+      (page) => emit(
         state.copyWith(
           status: SalesStatus.loaded,
-          sales: sales,
+          sales: page.items,
+          cursor: page.cursor,
+          hasReachedMax: !page.hasMore,
+          isLoadingMore: false,
           clearError: true,
         ),
       ),
+    );
+  }
+
+  Future<void> _onLoadMore(
+    LoadMoreSalesRequested event,
+    Emitter<SalesState> emit,
+  ) async {
+    final shopId = state.shopId;
+    if (shopId == null ||
+        state.hasReachedMax ||
+        state.isLoadingMore ||
+        state.status == SalesStatus.loading) {
+      return;
+    }
+
+    emit(state.copyWith(isLoadingMore: true));
+    final result = await repository.getSales(
+      shopId,
+      page: PageQuery(startAfter: state.cursor),
+    );
+    result.fold(
+      (failure) => emit(
+        state.copyWith(
+          status: SalesStatus.failure,
+          errorMessage: failure.message,
+          isLoadingMore: false,
+        ),
+      ),
+      (page) {
+        final merged = [
+          ...state.sales,
+          ...page.items.where(
+            (s) => state.sales.every((existing) => existing.id != s.id),
+          ),
+        ];
+        emit(
+          state.copyWith(
+            status: SalesStatus.loaded,
+            sales: merged,
+            cursor: page.cursor,
+            hasReachedMax: !page.hasMore,
+            isLoadingMore: false,
+            clearError: true,
+          ),
+        );
+      },
     );
   }
 

@@ -19,6 +19,10 @@ class LoadProductsRequested extends ProductEvent {
   List<Object?> get props => [filter.shopId];
 }
 
+class LoadMoreProductsRequested extends ProductEvent {
+  const LoadMoreProductsRequested();
+}
+
 class SearchProductsChanged extends ProductEvent {
   final String text;
   const SearchProductsChanged(this.text);

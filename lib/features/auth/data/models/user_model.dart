@@ -47,6 +47,9 @@ class UserModel extends UserEntity {
   Map<String, dynamic> toMap() => {
     'uid': uid,
     'email': email,
+    // Normalized copy so adding a member by email is case-insensitive
+    // regardless of how the account was originally registered.
+    'email_lower': email.trim().toLowerCase(),
     'displayName': displayName,
     'photoUrl': photoUrl,
   };

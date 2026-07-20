@@ -1,13 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../../core/pagination/paginated.dart';
 import '../../../inventory/domain/services/inventory_costing.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../../domain/services/sale_calculator.dart';
 import '../models/sale_model.dart';
 
 abstract class SalesRemoteDataSource {
-  Future<List<SaleModel>> getSales(String shopId);
+  Future<PageResult<SaleModel>> getSales(String shopId, {PageQuery page});
   Future<SaleModel> createSale(CreateSaleRequest request);
   Future<void> recordPayment({
     required String saleId,
@@ -31,13 +32,22 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
       firestore.collection('stock_movements');
 
   @override
-  Future<List<SaleModel>> getSales(String shopId) async {
+  Future<PageResult<SaleModel>> getSales(
+    String shopId, {
+    PageQuery page = const PageQuery(),
+  }) async {
     final snapshot = await _sales.where('shop_id', isEqualTo: shopId).get();
-    final sales = snapshot.docs
+    final docs = _sortNewestFirst(snapshot.docs);
+    final pageDocs = _slicePage(docs, page);
+    final sales = pageDocs
         .map((doc) => SaleModel.fromFirestore(doc.data(), doc.id))
         .toList();
-    sales.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return sales;
+
+    return PageResult(
+      items: sales,
+      cursor: pageDocs.isNotEmpty ? pageDocs.last : page.startAfter,
+      hasMore: _hasMore(docs, pageDocs),
+    );
   }
 
   @override
@@ -385,4 +395,44 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
+}
+
+List<QueryDocumentSnapshot<Map<String, dynamic>>> _sortNewestFirst(
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+) {
+  return List<QueryDocumentSnapshot<Map<String, dynamic>>>.of(docs)
+    ..sort((a, b) {
+      final createdCompare = _createdAt(b).compareTo(_createdAt(a));
+      if (createdCompare != 0) return createdCompare;
+      return b.id.compareTo(a.id);
+    });
+}
+
+List<QueryDocumentSnapshot<Map<String, dynamic>>> _slicePage(
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  PageQuery page,
+) {
+  final cursorId = page.startAfter?.id;
+  final startIndex = cursorId == null
+      ? 0
+      : docs.indexWhere((doc) => doc.id == cursorId) + 1;
+  final safeStart = startIndex < 0 ? 0 : startIndex;
+  final end = (safeStart + page.limit).clamp(0, docs.length);
+  return docs.sublist(safeStart, end);
+}
+
+bool _hasMore(
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> pageDocs,
+) {
+  if (pageDocs.isEmpty) return false;
+  return docs.last.id != pageDocs.last.id;
+}
+
+DateTime _createdAt(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+  final raw = doc.data()['created_at'];
+  if (raw is Timestamp) return raw.toDate();
+  if (raw is DateTime) return raw;
+  if (raw is String) return DateTime.tryParse(raw) ?? DateTime(0);
+  return DateTime(0);
 }

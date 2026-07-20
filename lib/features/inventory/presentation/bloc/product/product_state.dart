@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:equatable/equatable.dart';
 
 import '../../../domain/entities/product_entity.dart';
@@ -10,11 +11,19 @@ class ProductState extends Equatable {
   final ProductFilter? filter;
   final String? errorMessage;
 
+  /// Pagination bookkeeping.
+  final bool hasReachedMax;
+  final bool isLoadingMore;
+  final DocumentSnapshot? cursor;
+
   const ProductState({
     this.status = ProductStatus.initial,
     this.products = const [],
     this.filter,
     this.errorMessage,
+    this.hasReachedMax = false,
+    this.isLoadingMore = false,
+    this.cursor,
   });
 
   int get lowStockCount =>
@@ -22,19 +31,25 @@ class ProductState extends Equatable {
   int get outOfStockCount =>
       products.where((p) => p.stockStatus == StockStatus.outOfStock).length;
   double get totalStockValue =>
-      products.fold(0.0, (sum, p) => sum + p.stockValue);
+      products.fold(0.0, (total, p) => total + p.stockValue);
 
   ProductState copyWith({
     ProductStatus? status,
     List<ProductEntity>? products,
     ProductFilter? filter,
     String? errorMessage,
+    bool? hasReachedMax,
+    bool? isLoadingMore,
+    DocumentSnapshot? cursor,
   }) {
     return ProductState(
       status: status ?? this.status,
       products: products ?? this.products,
       filter: filter ?? this.filter,
       errorMessage: errorMessage,
+      hasReachedMax: hasReachedMax ?? this.hasReachedMax,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      cursor: cursor ?? this.cursor,
     );
   }
 
@@ -46,5 +61,7 @@ class ProductState extends Equatable {
     filter?.categoryId,
     filter?.stockFilter,
     errorMessage,
+    hasReachedMax,
+    isLoadingMore,
   ];
 }

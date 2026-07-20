@@ -8,6 +8,7 @@ import '../../../../injection_container.dart';
 import '../../../inventory/domain/entities/category_entity.dart';
 import '../../../inventory/domain/entities/product_entity.dart';
 import '../../../inventory/domain/repositories/category_repository.dart';
+import '../../../../core/pagination/paginated.dart';
 import '../../../inventory/domain/repositories/product_repository.dart';
 import '../../../inventory/presentation/inventory_context.dart';
 import '../../domain/entities/sale_entity.dart';
@@ -53,8 +54,10 @@ class _NewSalePageState extends State<NewSalePage> {
       return;
     }
 
+    // The sale picker needs the full catalogue for local search/selection.
     final productsResult = await sl<ProductRepository>().getProducts(
       ProductFilter(shopId: _inventoryContext.shopId),
+      page: const PageQuery(limit: 100000),
     );
     final categoriesResult = await sl<CategoryRepository>().getCategories(
       _inventoryContext.shopId,
@@ -66,7 +69,7 @@ class _NewSalePageState extends State<NewSalePage> {
     var categories = <CategoryEntity>[];
     productsResult.fold(
       (failure) => error = failure.message,
-      (value) => products = value,
+      (value) => products = value.items,
     );
     categoriesResult.fold(
       (failure) => error ??= failure.message,

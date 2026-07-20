@@ -44,10 +44,7 @@ class _DashboardPageState extends State<DashboardPage>
       const _RetainedDashboardTab(child: ProfileTab()),
     ];
 
-    final shopBloc = context.read<ShopBloc>();
-    if (shopBloc.state.status == ShopStatus.initial) {
-      shopBloc.add(const LoadUserShopsRequested());
-    }
+    context.read<ShopBloc>().add(const LoadUserShopsRequested());
   }
 
   @override

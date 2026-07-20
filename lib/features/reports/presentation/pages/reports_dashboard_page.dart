@@ -7,6 +7,7 @@ import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../injection_container.dart';
 import '../../../inventory/domain/entities/product_entity.dart';
+import '../../../../core/pagination/paginated.dart';
 import '../../../inventory/domain/repositories/product_repository.dart';
 import '../../../sales/domain/entities/sale_entity.dart';
 import '../../../sales/domain/repositories/sales_repository.dart';
@@ -114,9 +115,14 @@ class _ReportsViewState extends State<_ReportsView> {
         _error = null;
       });
     }
-    final salesResult = await sl<SalesRepository>().getSales(widget.shop.id);
+    // Reports aggregate the full history, so fetch everything in one page.
+    final salesResult = await sl<SalesRepository>().getSales(
+      widget.shop.id,
+      page: const PageQuery(limit: 100000),
+    );
     final productResult = await sl<ProductRepository>().getProducts(
       ProductFilter(shopId: widget.shop.id),
+      page: const PageQuery(limit: 100000),
     );
     if (!mounted) return;
 
@@ -125,11 +131,11 @@ class _ReportsViewState extends State<_ReportsView> {
     String? error;
     salesResult.fold(
       (failure) => error = failure.message,
-      (value) => sales = value,
+      (value) => sales = value.items,
     );
     productResult.fold(
       (failure) => error ??= failure.message,
-      (value) => products = value,
+      (value) => products = value.items,
     );
     setState(() {
       _sales = sales;

@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/pagination/paginated.dart';
 import '../../../domain/entities/product_entity.dart';
 import '../../../domain/repositories/product_repository.dart';
 import 'product_event.dart';
@@ -10,6 +11,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
 
   ProductBloc({required this.repository}) : super(const ProductState()) {
     on<LoadProductsRequested>(_onLoad);
+    on<LoadMoreProductsRequested>(_onLoadMore);
     on<SearchProductsChanged>(_onSearch);
     on<ProductCategoryFilterChanged>(_onCategoryFilter);
     on<ProductStockFilterChanged>(_onStockFilter);
@@ -18,15 +20,68 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     on<ArchiveProductRequested>(_onArchive);
   }
 
+  bool _isSearching(ProductFilter filter) =>
+      (filter.searchText?.trim().isNotEmpty ?? false);
+
+  /// Loads the first page for [filter], replacing the current list.
   Future<void> _fetch(ProductFilter filter, Emitter<ProductState> emit) async {
-    emit(state.copyWith(status: ProductStatus.loading, filter: filter));
+    emit(
+      state.copyWith(
+        status: ProductStatus.loading,
+        filter: filter,
+        isLoadingMore: false,
+      ),
+    );
     final result = await repository.getProducts(filter);
     result.fold(
       (f) => emit(
         state.copyWith(status: ProductStatus.failure, errorMessage: f.message),
       ),
-      (products) => emit(
-        state.copyWith(status: ProductStatus.loaded, products: products),
+      (page) => emit(
+        state.copyWith(
+          status: ProductStatus.loaded,
+          products: page.items,
+          cursor: page.cursor,
+          hasReachedMax: !page.hasMore,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onLoadMore(
+    LoadMoreProductsRequested e,
+    Emitter<ProductState> emit,
+  ) async {
+    final filter = state.filter;
+    if (filter == null ||
+        state.hasReachedMax ||
+        state.isLoadingMore ||
+        state.status == ProductStatus.loading ||
+        _isSearching(filter)) {
+      return;
+    }
+
+    emit(state.copyWith(isLoadingMore: true));
+    final result = await repository.getProducts(
+      filter,
+      page: PageQuery(startAfter: state.cursor),
+    );
+    result.fold(
+      (f) => emit(
+        state.copyWith(
+          status: ProductStatus.failure,
+          errorMessage: f.message,
+          isLoadingMore: false,
+        ),
+      ),
+      (page) => emit(
+        state.copyWith(
+          status: ProductStatus.loaded,
+          products: [...state.products, ...page.items],
+          cursor: page.cursor,
+          hasReachedMax: !page.hasMore,
+          isLoadingMore: false,
+        ),
       ),
     );
   }

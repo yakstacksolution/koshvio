@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dartz/dartz.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/pagination/paginated.dart';
 import '../../domain/entities/product_entity.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../datasources/product_remote_data_source.dart';
@@ -20,11 +21,13 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
-  Future<Either<Failure, List<ProductEntity>>> getProducts(
-    ProductFilter filter,
-  ) async {
+  Future<Either<Failure, PageResult<ProductEntity>>> getProducts(
+    ProductFilter filter, {
+    PageQuery page = const PageQuery(),
+  }) async {
     try {
-      return Right(await remoteDataSource.getProducts(filter));
+      final result = await remoteDataSource.getProducts(filter, page: page);
+      return Right(result.map<ProductEntity>((m) => m));
     } catch (e) {
       return Left(ServerFailure(_msg(e)));
     }

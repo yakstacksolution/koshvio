@@ -54,6 +54,29 @@ class _SalesViewState extends State<_SalesView> {
   bool _showVoided = false;
   String _searchText = '';
 
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 300) {
+      context.read<SalesBloc>().add(const LoadMoreSalesRequested());
+    }
+  }
+
   List<SaleEntity> _filtered(List<SaleEntity> sales) {
     final now = DateTime.now();
     DateTime? start;
@@ -218,6 +241,7 @@ class _SalesViewState extends State<_SalesView> {
               LoadSalesRequested(widget.shopId),
             ),
             child: ListView(
+              controller: _scrollController,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
                 _ProfitLossSummary(sales: filtered),
@@ -258,6 +282,23 @@ class _SalesViewState extends State<_SalesView> {
                   )
                 else
                   _SalesRecordList(sales: filtered, onTap: _openSale),
+                if (!state.hasReachedMax) ...[
+                  const SizedBox(height: 16),
+                  Center(
+                    child: state.isLoadingMore
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2.4),
+                          )
+                        : Text(
+                            'Scroll to load more',
+                            style: KoshvioTheme.getTextTheme(context)
+                                .bodyTextSmall
+                                ?.copyWith(color: AppColors.textSecondary),
+                          ),
+                  ),
+                ],
               ],
             ),
           );

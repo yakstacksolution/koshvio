@@ -3,12 +3,14 @@ import 'dart:io';
 import 'package:dartz/dartz.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/pagination/paginated.dart';
 import '../entities/product_entity.dart';
 
 abstract class ProductRepository {
-  Future<Either<Failure, List<ProductEntity>>> getProducts(
-    ProductFilter filter,
-  );
+  Future<Either<Failure, PageResult<ProductEntity>>> getProducts(
+    ProductFilter filter, {
+    PageQuery page,
+  });
 
   Future<Either<Failure, ProductEntity>> getProduct(String productId);
 

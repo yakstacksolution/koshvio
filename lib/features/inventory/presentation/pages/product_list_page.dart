@@ -40,8 +40,36 @@ class ProductListPage extends StatelessWidget {
   }
 }
 
-class _ProductListView extends StatelessWidget {
+class _ProductListView extends StatefulWidget {
   const _ProductListView();
+
+  @override
+  State<_ProductListView> createState() => _ProductListViewState();
+}
+
+class _ProductListViewState extends State<_ProductListView> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 300) {
+      context.read<ProductBloc>().add(const LoadMoreProductsRequested());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -123,14 +151,30 @@ class _ProductListView extends StatelessWidget {
                       ),
                     );
                   }
+                  final showLoader = !state.hasReachedMax;
                   return ListView.separated(
+                    controller: _scrollController,
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 90),
-                    itemCount: state.products.length,
+                    itemCount: state.products.length + (showLoader ? 1 : 0),
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, i) => _ProductCard(
-                      product: state.products[i],
-                      onTap: () => _openDetail(context, state.products[i]),
-                    ),
+                    itemBuilder: (_, i) {
+                      if (i >= state.products.length) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 20),
+                          child: Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.4),
+                            ),
+                          ),
+                        );
+                      }
+                      return _ProductCard(
+                        product: state.products[i],
+                        onTap: () => _openDetail(context, state.products[i]),
+                      );
+                    },
                   );
                 },
               ),

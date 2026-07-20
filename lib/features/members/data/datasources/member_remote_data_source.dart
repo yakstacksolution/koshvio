@@ -18,10 +18,7 @@ abstract class MemberRemoteDataSource {
     required Set<MemberPermission> permissions,
     required bool active,
   });
-  Future<void> removeMember({
-    required String businessId,
-    required String uid,
-  });
+  Future<void> removeMember({required String businessId, required String uid});
 }
 
 class MemberRemoteDataSourceImpl implements MemberRemoteDataSource {
@@ -31,6 +28,15 @@ class MemberRemoteDataSourceImpl implements MemberRemoteDataSource {
 
   CollectionReference<Map<String, dynamic>> _members(String businessId) =>
       firestore.collection('businesses').doc(businessId).collection('members');
+
+  DocumentReference<Map<String, dynamic>> _userMembership(
+    String uid,
+    String businessId,
+  ) => firestore
+      .collection('users')
+      .doc(uid)
+      .collection('business_memberships')
+      .doc(businessId);
 
   @override
   Future<List<MemberModel>> getMembers(String businessId) async {
@@ -56,16 +62,27 @@ class MemberRemoteDataSourceImpl implements MemberRemoteDataSource {
   }) async {
     final normalized = email.trim().toLowerCase();
 
-    // Find the registered user with this email.
-    final userSnap = await firestore
+    // Find the registered user with this email. Prefer the normalized field so
+    // the match is case-insensitive; fall back to the raw `email` field for
+    // accounts created before `email_lower` was stored.
+    var userSnap = await firestore
         .collection('users')
-        .where('email', isEqualTo: normalized)
+        .where('email_lower', isEqualTo: normalized)
         .limit(1)
         .get();
 
     if (userSnap.docs.isEmpty) {
+      userSnap = await firestore
+          .collection('users')
+          .where('email', isEqualTo: normalized)
+          .limit(1)
+          .get();
+    }
+
+    if (userSnap.docs.isEmpty) {
       throw Exception(
-          'No Koshvio account uses this email. Ask them to sign up first.');
+        'No Koshvio account uses this email. Ask them to sign up first.',
+      );
     }
 
     final userDoc = userSnap.docs.first;
@@ -90,11 +107,24 @@ class MemberRemoteDataSourceImpl implements MemberRemoteDataSource {
       active: true,
     );
 
-    await _members(businessId).doc(uid).set({
+    final memberData = {
       ...model.toFirestore(),
       'created_at': FieldValue.serverTimestamp(),
       'updated_at': FieldValue.serverTimestamp(),
-    });
+    };
+    final mirrorData = {
+      'business_id': businessId,
+      'uid': uid,
+      'role': model.role.value,
+      'permissions': model.permissions.map((p) => p.value).toList(),
+      'active': model.active,
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+
+    final batch = firestore.batch();
+    batch.set(_members(businessId).doc(uid), memberData);
+    batch.set(_userMembership(uid, businessId), mirrorData);
+    await batch.commit();
 
     return model;
   }
@@ -111,15 +141,26 @@ class MemberRemoteDataSourceImpl implements MemberRemoteDataSource {
     if ((target.data()?['role'] as String?) == 'owner') {
       throw Exception('The owner role cannot be changed');
     }
-    await _members(businessId).doc(uid).update({
+    final effectivePermissions =
+        (role == MemberRole.staff ? permissions : <MemberPermission>{})
+            .map((p) => p.value)
+            .toList();
+    final batch = firestore.batch();
+    batch.update(_members(businessId).doc(uid), {
       'role': role.value,
-      'permissions':
-          (role == MemberRole.staff ? permissions : <MemberPermission>{})
-              .map((p) => p.value)
-              .toList(),
+      'permissions': effectivePermissions,
       'active': active,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    batch.set(_userMembership(uid, businessId), {
+      'business_id': businessId,
+      'uid': uid,
+      'role': role.value,
+      'permissions': effectivePermissions,
+      'active': active,
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await batch.commit();
   }
 
   @override
@@ -131,6 +172,9 @@ class MemberRemoteDataSourceImpl implements MemberRemoteDataSource {
     if ((target.data()?['role'] as String?) == 'owner') {
       throw Exception('The owner cannot be removed');
     }
-    await _members(businessId).doc(uid).delete();
+    final batch = firestore.batch();
+    batch.delete(_members(businessId).doc(uid));
+    batch.delete(_userMembership(uid, businessId));
+    await batch.commit();
   }
 }

@@ -3,13 +3,17 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../../core/pagination/paginated.dart';
 import '../../../../core/services/cloudinary_service.dart';
 import '../../domain/entities/product_entity.dart';
 import '../../domain/services/inventory_costing.dart';
 import '../models/product_model.dart';
 
 abstract class ProductRemoteDataSource {
-  Future<List<ProductModel>> getProducts(ProductFilter filter);
+  Future<PageResult<ProductModel>> getProducts(
+    ProductFilter filter, {
+    PageQuery page,
+  });
   Future<ProductModel> getProduct(String productId);
   Future<ProductModel> addProduct(ProductEntity product, {File? image});
   Future<void> editProduct(
@@ -50,7 +54,13 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       firestore.collection('products');
 
   @override
-  Future<List<ProductModel>> getProducts(ProductFilter filter) async {
+  Future<PageResult<ProductModel>> getProducts(
+    ProductFilter filter, {
+    PageQuery page = const PageQuery(),
+  }) async {
+    final text = filter.searchText?.trim().toLowerCase();
+    final searching = text != null && text.isNotEmpty;
+
     Query<Map<String, dynamic>> query = _col.where(
       'shop_id',
       isEqualTo: filter.shopId,
@@ -63,45 +73,54 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       query = query.where('category_id', isEqualTo: filter.categoryId);
     }
 
-    final snap = await query.get();
-    var products = snap.docs
-        .map((d) => ProductModel.fromFirestore(d.data(), d.id))
-        .toList();
-
-    // Client-side search + stock filter (fine for SMB catalog sizes).
-    final text = filter.searchText?.trim().toLowerCase();
-    if (text != null && text.isNotEmpty) {
-      products = products.where((p) {
-        return p.name.toLowerCase().contains(text) ||
-            p.sku.toLowerCase().contains(text) ||
-            (p.barcode?.toLowerCase().contains(text) ?? false);
-      }).toList();
-    }
-
+    // Push the stock filter to Firestore using the flags the write paths keep
+    // up to date (is_low_stock / is_out_of_stock).
     switch (filter.stockFilter) {
       case ProductStockFilter.low:
-        products = products
-            .where((p) => p.stockStatus == StockStatus.low)
-            .toList();
+        query = query.where('is_low_stock', isEqualTo: true);
         break;
       case ProductStockFilter.outOfStock:
-        products = products
-            .where((p) => p.stockStatus == StockStatus.outOfStock)
-            .toList();
+        query = query.where('is_out_of_stock', isEqualTo: true);
         break;
       case ProductStockFilter.inStock:
-        products = products
-            .where((p) => p.stockStatus == StockStatus.inStock)
-            .toList();
+        query = query
+            .where('is_out_of_stock', isEqualTo: false)
+            .where('is_low_stock', isEqualTo: false);
         break;
       case ProductStockFilter.all:
         break;
     }
 
-    products.sort(
-      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    // Free-text search returns few rows and can't be expressed as a Firestore
+    // query, so it bypasses pagination and filters the full matching set.
+    if (searching) {
+      final snap = await query.get();
+      var products = snap.docs
+          .map((d) => ProductModel.fromFirestore(d.data(), d.id))
+          .where((p) {
+            return p.name.toLowerCase().contains(text) ||
+                p.sku.toLowerCase().contains(text) ||
+                (p.barcode?.toLowerCase().contains(text) ?? false);
+          })
+          .toList();
+      products.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      return PageResult(items: products, hasMore: false);
+    }
+
+    final snap = await query.get();
+    final docs = _sortNewestFirst(snap.docs);
+    final pageDocs = _slicePage(docs, page);
+    final products = pageDocs
+        .map((d) => ProductModel.fromFirestore(d.data(), d.id))
+        .toList();
+
+    return PageResult(
+      items: products,
+      cursor: pageDocs.isNotEmpty ? pageDocs.last : page.startAfter,
+      hasMore: _hasMore(docs, pageDocs),
     );
-    return products;
   }
 
   @override
@@ -464,4 +483,44 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     }
     return sku;
   }
+}
+
+List<QueryDocumentSnapshot<Map<String, dynamic>>> _sortNewestFirst(
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+) {
+  return List<QueryDocumentSnapshot<Map<String, dynamic>>>.of(docs)
+    ..sort((a, b) {
+      final createdCompare = _createdAt(b).compareTo(_createdAt(a));
+      if (createdCompare != 0) return createdCompare;
+      return b.id.compareTo(a.id);
+    });
+}
+
+List<QueryDocumentSnapshot<Map<String, dynamic>>> _slicePage(
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  PageQuery page,
+) {
+  final cursorId = page.startAfter?.id;
+  final startIndex = cursorId == null
+      ? 0
+      : docs.indexWhere((doc) => doc.id == cursorId) + 1;
+  final safeStart = startIndex < 0 ? 0 : startIndex;
+  final end = (safeStart + page.limit).clamp(0, docs.length);
+  return docs.sublist(safeStart, end);
+}
+
+bool _hasMore(
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> pageDocs,
+) {
+  if (pageDocs.isEmpty) return false;
+  return docs.last.id != pageDocs.last.id;
+}
+
+DateTime _createdAt(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+  final raw = doc.data()['created_at'];
+  if (raw is Timestamp) return raw.toDate();
+  if (raw is DateTime) return raw;
+  if (raw is String) return DateTime.tryParse(raw) ?? DateTime(0);
+  return DateTime(0);
 }

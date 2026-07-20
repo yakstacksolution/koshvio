@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../../core/services/cloudinary_service.dart';
 import '../../domain/entities/shop_entity.dart';
@@ -147,6 +148,22 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
         'created_at': FieldValue.serverTimestamp(),
       });
 
+      // Mirror the owner membership under the user so shop resolution at login
+      // uses the same path for owners and staff.
+      final ownerMirrorRef = firestore
+          .collection('users')
+          .doc(userId)
+          .collection('business_memberships')
+          .doc(businessRef.id);
+      batch.set(ownerMirrorRef, {
+        'business_id': businessRef.id,
+        'uid': userId,
+        'role': 'owner',
+        'permissions': <String>[],
+        'active': true,
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+
       // 3) The shop, stamped with its business id.
       final now = DateTime.now();
       final shopModel = ShopModel(
@@ -202,21 +219,57 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
 
       final memberByBusiness = <String, Map<String, dynamic>>{};
       try {
-        final memberSnap = await firestore
-            .collectionGroup('members')
-            .where('uid', isEqualTo: userId)
+        final mirrorSnap = await firestore
+            .collection('users')
+            .doc(userId)
+            .collection('business_memberships')
             .get();
-
-        for (final doc in memberSnap.docs) {
+        for (final doc in mirrorSnap.docs) {
           final data = doc.data();
           if (data['active'] == false) continue;
-          final businessId = doc.reference.parent.parent?.id;
-          if (businessId == null || businessId.isEmpty) continue;
-          memberByBusiness[businessId] = data;
+          final businessId = data['business_id'] as String? ?? doc.id;
+          if (businessId.isEmpty) continue;
+          memberByBusiness[businessId] = {
+            ...data,
+            'uid': data['uid'] ?? userId,
+          };
         }
-      } catch (_) {
-        // A missing collection-group index or a legacy rules edge should not
-        // hide shops owned by the signed-in account.
+      } catch (e) {
+        // Fall back to collection-group lookup below. Surface the reason so a
+        // rules/permission gap does not silently hide a member's shops.
+        debugPrint('getUserShops: business_memberships read failed: $e');
+      }
+      if (memberByBusiness.isEmpty) {
+        try {
+          final memberSnap = await firestore
+              .collectionGroup('members')
+              .where('uid', isEqualTo: userId)
+              .get();
+
+          for (final doc in memberSnap.docs) {
+            final data = doc.data();
+            if (data['active'] == false) continue;
+            final businessId = doc.reference.parent.parent?.id;
+            if (businessId == null || businessId.isEmpty) continue;
+            memberByBusiness[businessId] = {
+              ...data,
+              'uid': data['uid'] ?? userId,
+            };
+            await _ensureUserMembershipMirror(
+              userId: userId,
+              businessId: businessId,
+              member: memberByBusiness[businessId]!,
+            );
+          }
+        } catch (e) {
+          // A missing collection-group index or a legacy rules edge should not
+          // hide shops owned by the signed-in account. Log it so the cause (most
+          // often a missing `members.uid` collection-group index) is diagnosable
+          // instead of showing "No shops yet".
+          debugPrint(
+            'getUserShops: collectionGroup(members) lookup failed: $e',
+          );
+        }
       }
 
       final ownedBusinessIds = ownedShopsSnap.docs
@@ -349,6 +402,31 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
         // If the membership already exists but is not writable by this user,
         // keep loading the owned shop with owner defaults.
       }
+    }
+  }
+
+  Future<void> _ensureUserMembershipMirror({
+    required String userId,
+    required String businessId,
+    required Map<String, dynamic> member,
+  }) async {
+    try {
+      await firestore
+          .collection('users')
+          .doc(userId)
+          .collection('business_memberships')
+          .doc(businessId)
+          .set({
+            'business_id': businessId,
+            'uid': userId,
+            'role': member['role'] as String? ?? 'staff',
+            'permissions': member['permissions'] as List<dynamic>? ?? [],
+            'active': member['active'] as bool? ?? true,
+            'updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+    } catch (_) {
+      // The collection-group result already contains the permission payload,
+      // so mirror repair is nice-to-have for this load.
     }
   }
 

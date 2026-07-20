@@ -16,13 +16,12 @@ import 'features/auth/presentation/bloc/auth_state.dart';
 import 'features/dashboard/presentation/pages/dashboard_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/shop/presentation/bloc/shop_bloc.dart';
+import 'features/shop/presentation/bloc/shop_event.dart';
 import 'injection_container.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   setupDependencies();
   runApp(const MyApp());
 }
@@ -38,18 +37,65 @@ class MyApp extends StatelessWidget {
         BlocProvider.value(value: sl<ShopBloc>()),
         BlocProvider.value(value: sl<ThemeCubit>()),
       ],
-      child: BlocBuilder<ThemeCubit, ThemeMode>(
-        builder: (context, themeMode) {
-          return MaterialApp(
-            title: 'Koshvio',
-            debugShowCheckedModeBanner: false,
-            theme: KoshvioTheme.setTheme(context),
-            darkTheme: KoshvioTheme.setDarkTheme(context),
-            themeMode: themeMode,
-            home: const SplashScreen(),
-          );
-        },
+      child: _AuthShopSync(
+        child: BlocBuilder<ThemeCubit, ThemeMode>(
+          builder: (context, themeMode) {
+            return MaterialApp(
+              title: 'Koshvio',
+              debugShowCheckedModeBanner: false,
+              theme: KoshvioTheme.setTheme(context),
+              darkTheme: KoshvioTheme.setDarkTheme(context),
+              themeMode: themeMode,
+              home: const SplashScreen(),
+            );
+          },
+        ),
       ),
+    );
+  }
+}
+
+class _AuthShopSync extends StatefulWidget {
+  const _AuthShopSync({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_AuthShopSync> createState() => _AuthShopSyncState();
+}
+
+class _AuthShopSyncState extends State<_AuthShopSync> {
+  String? _loadedUserId;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocListener<AuthBloc, AuthState>(
+      listenWhen: (previous, current) {
+        final previousUserId = previous is Authenticated
+            ? previous.user.uid
+            : null;
+        final currentUserId = current is Authenticated
+            ? current.user.uid
+            : null;
+        return previousUserId != currentUserId ||
+            current is Unauthenticated ||
+            current is AuthError;
+      },
+      listener: (context, state) {
+        final shopBloc = context.read<ShopBloc>();
+        if (state is Authenticated) {
+          if (_loadedUserId == state.user.uid) return;
+          _loadedUserId = state.user.uid;
+          shopBloc.add(const ShopsReset());
+          if (!state.user.isSuperAdmin) {
+            shopBloc.add(const LoadUserShopsRequested());
+          }
+          return;
+        }
+        _loadedUserId = null;
+        shopBloc.add(const ShopsReset());
+      },
+      child: widget.child,
     );
   }
 }
@@ -266,9 +312,7 @@ class _SplashScreenState extends State<SplashScreen>
                                   color: _brightGreen.withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(11),
                                   border: Border.all(
-                                    color: _brightGreen.withValues(
-                                      alpha: 0.34,
-                                    ),
+                                    color: _brightGreen.withValues(alpha: 0.34),
                                   ),
                                 ),
                                 child: const Text(

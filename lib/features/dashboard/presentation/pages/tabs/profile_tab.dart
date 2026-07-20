@@ -33,10 +33,7 @@ class _ProfileTabState extends State<ProfileTab> {
   @override
   void initState() {
     super.initState();
-    final shopState = context.read<ShopBloc>().state;
-    if (shopState.status == ShopStatus.initial) {
-      context.read<ShopBloc>().add(const LoadUserShopsRequested());
-    }
+    context.read<ShopBloc>().add(const LoadUserShopsRequested());
   }
 
   Future<void> _openCreateShopPage() async {

@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/pagination/paginated.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../../domain/repositories/sales_repository.dart';
 import '../datasources/sales_remote_data_source.dart';
@@ -11,9 +12,13 @@ class SalesRepositoryImpl implements SalesRepository {
   final SalesRemoteDataSource remoteDataSource;
 
   @override
-  Future<Either<Failure, List<SaleEntity>>> getSales(String shopId) async {
+  Future<Either<Failure, PageResult<SaleEntity>>> getSales(
+    String shopId, {
+    PageQuery page = const PageQuery(),
+  }) async {
     try {
-      return Right(await remoteDataSource.getSales(shopId));
+      final result = await remoteDataSource.getSales(shopId, page: page);
+      return Right(result.map<SaleEntity>((m) => m));
     } catch (error) {
       return Left(ServerFailure(_message(error)));
     }
