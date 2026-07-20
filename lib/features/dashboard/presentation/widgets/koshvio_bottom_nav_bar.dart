@@ -15,9 +15,6 @@ class KoshvioNavItem {
     required this.label,
   });
 }
-
-/// Bottom navigation bar with an expanding pill behind the active item: the
-/// pill fills with the brand color and the label slides in beside the icon.
 class KoshvioBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;

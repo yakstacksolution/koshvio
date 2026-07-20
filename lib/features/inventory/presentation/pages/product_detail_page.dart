@@ -6,7 +6,10 @@ import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/confirm_action_dialog.dart';
 import '../../../../injection_container.dart';
+import '../../../members/domain/entities/member_entity.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../domain/entities/product_entity.dart';
+import '../bloc/inventory_refresh_cubit.dart';
 import '../bloc/product/product_bloc.dart';
 import '../bloc/product/product_event.dart';
 import '../bloc/product/product_state.dart';
@@ -37,6 +40,11 @@ class _DetailView extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
     final hasImage = product.imageUrl != null && product.imageUrl!.isNotEmpty;
+    final activeShop = context.watch<ShopBloc>().state.activeShop;
+    final canManageProducts =
+        activeShop?.can(MemberPermission.manageProducts) ?? true;
+    final canStockIn = activeShop?.can(MemberPermission.stockIn) ?? true;
+    final canStockOut = activeShop?.can(MemberPermission.stockOut) ?? true;
 
     return BlocListener<ProductBloc, ProductState>(
       listener: (context, state) {
@@ -46,10 +54,11 @@ class _DetailView extends StatelessWidget {
             MsgType.error,
             state.errorMessage ?? 'Error',
           );
-        } else if (state.status == ProductStatus.loaded) {
-          // archive triggers a reload → nothing to fetch here, just pop.
+        } else if (state.status == ProductStatus.loaded ||
+            state.status == ProductStatus.saved) {
+          sl<InventoryRefreshCubit>().productsChanged(product.shopId);
           AppUtils.showSnackBar(context, MsgType.success, 'Product archived');
-          Navigator.of(context).pop();
+          Navigator.of(context).pop(true);
         }
       },
       child: Scaffold(
@@ -60,20 +69,21 @@ class _DetailView extends StatelessWidget {
           backgroundColor: AppColors.background,
           foregroundColor: AppColors.textPrimary,
           actions: [
-            IconButton(
-              tooltip: 'Edit',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () async {
-                final changed = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => AddEditProductPage(product: product),
-                  ),
-                );
-                if (changed == true && context.mounted) {
-                  Navigator.of(context).pop();
-                }
-              },
-            ),
+            if (canManageProducts)
+              IconButton(
+                tooltip: 'Edit',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () async {
+                  final changed = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => AddEditProductPage(product: product),
+                    ),
+                  );
+                  if (changed == true && context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
           ],
         ),
         body: SafeArea(
@@ -130,8 +140,12 @@ class _DetailView extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () =>
-                          _recordStockAction(context, StockActionType.restock),
+                      onPressed: canStockIn
+                          ? () => _recordStockAction(
+                              context,
+                              StockActionType.restock,
+                            )
+                          : null,
                       icon: const Icon(Icons.add_box_outlined),
                       label: const Text('Restock'),
                       style: OutlinedButton.styleFrom(
@@ -145,7 +159,7 @@ class _DetailView extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: product.currentStock <= 0
+                      onPressed: product.currentStock <= 0 || !canStockOut
                           ? null
                           : () => _recordStockAction(
                               context,
@@ -165,24 +179,25 @@ class _DetailView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => _confirmArchive(context),
-                icon: const Icon(
-                  Icons.archive_outlined,
-                  color: AppColors.danger,
-                ),
-                label: const Text(
-                  'Archive product',
-                  style: TextStyle(color: AppColors.danger),
-                ),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  side: const BorderSide(color: AppColors.danger),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              if (canManageProducts)
+                OutlinedButton.icon(
+                  onPressed: () => _confirmArchive(context),
+                  icon: const Icon(
+                    Icons.archive_outlined,
+                    color: AppColors.danger,
+                  ),
+                  label: const Text(
+                    'Archive product',
+                    style: TextStyle(color: AppColors.danger),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    side: const BorderSide(color: AppColors.danger),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -201,6 +216,7 @@ class _DetailView extends StatelessWidget {
     );
     if (!changed || !context.mounted) return;
 
+    sl<InventoryRefreshCubit>().productsChanged(product.shopId);
     AppUtils.showSnackBar(
       context,
       MsgType.success,

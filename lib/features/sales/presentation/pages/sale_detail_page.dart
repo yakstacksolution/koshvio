@@ -9,12 +9,15 @@ import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/confirm_action_dialog.dart';
+import '../../../../core/widgets/koshvio_dialog.dart';
 import '../../../../injection_container.dart';
+import '../../../inventory/presentation/bloc/inventory_refresh_cubit.dart';
 import '../../../shop/domain/entities/shop_entity.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../../domain/repositories/sales_repository.dart';
+import '../bloc/sales_bloc.dart';
 import '../services/sale_invoice_pdf.dart';
 
 class SaleDetailPage extends StatefulWidget {
@@ -87,13 +90,66 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     );
     var method = 'cash';
     var saving = false;
+    var recordedAmount = 0.0;
     final recorded = await showDialog<bool>(
       context: context,
       barrierDismissible: !saving,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Record Payment'),
-          content: Column(
+        builder: (context, setDialogState) => KoshvioDialog(
+          title: 'Record Payment',
+          icon: Icons.payments_outlined,
+          actions: [
+            TextButton(
+              onPressed: saving
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final payment = double.tryParse(amount.text.trim());
+                      if (payment == null ||
+                          payment <= 0 ||
+                          payment > widget.sale.balanceDue) {
+                        AppUtils.showSnackBar(
+                          dialogContext,
+                          MsgType.error,
+                          'Enter a valid payment amount',
+                        );
+                        return;
+                      }
+                      setDialogState(() => saving = true);
+                      recordedAmount = payment;
+                      final result = await sl<SalesRepository>().recordPayment(
+                        saleId: widget.sale.id,
+                        amount: payment,
+                        method: method,
+                      );
+                      if (!dialogContext.mounted) return;
+                      result.fold((failure) {
+                        setDialogState(() => saving = false);
+                        AppUtils.showSnackBar(
+                          dialogContext,
+                          MsgType.error,
+                          failure.message,
+                        );
+                      }, (_) => Navigator.of(dialogContext).pop(true));
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Save Payment'),
+            ),
+          ],
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
@@ -128,61 +184,18 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: saving
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final payment = double.tryParse(amount.text.trim());
-                      if (payment == null ||
-                          payment <= 0 ||
-                          payment > widget.sale.balanceDue) {
-                        AppUtils.showSnackBar(
-                          dialogContext,
-                          MsgType.error,
-                          'Enter a valid payment amount',
-                        );
-                        return;
-                      }
-                      setDialogState(() => saving = true);
-                      final result = await sl<SalesRepository>().recordPayment(
-                        saleId: widget.sale.id,
-                        amount: payment,
-                        method: method,
-                      );
-                      if (!dialogContext.mounted) return;
-                      result.fold((failure) {
-                        setDialogState(() => saving = false);
-                        AppUtils.showSnackBar(
-                          dialogContext,
-                          MsgType.error,
-                          failure.message,
-                        );
-                      }, (_) => Navigator.of(dialogContext).pop(true));
-                    },
-              child: saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Save Payment'),
-            ),
-          ],
         ),
       ),
     );
     amount.dispose();
     if (recorded == true && mounted) {
+      final paidAmount = widget.sale.paidAmount + recordedAmount;
+      final balanceDue = (widget.sale.totalAmount - paidAmount)
+          .clamp(0, double.infinity)
+          .toDouble();
+      context.read<SalesBloc>().add(
+        SalePaymentApplied(widget.sale.id, paidAmount, balanceDue),
+      );
       AppUtils.showSnackBar(
         context,
         MsgType.success,
@@ -205,6 +218,8 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       },
     );
     if (!confirmed || !mounted) return;
+    context.read<SalesBloc>().add(SaleVoidedApplied(widget.sale.id));
+    sl<InventoryRefreshCubit>().productsChanged(widget.sale.shopId);
     AppUtils.showSnackBar(
       context,
       MsgType.success,
@@ -323,6 +338,7 @@ class _BillingSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
     final customer = sale.customerName?.trim();
+    final phone = sale.customerPhone?.trim();
     final hasLogo = shop?.logoUrl?.trim().isNotEmpty == true;
     return Container(
       decoration: BoxDecoration(
@@ -422,9 +438,11 @@ class _BillingSheet extends StatelessWidget {
                       title: customer == null || customer.isEmpty
                           ? 'Walk-in customer'
                           : customer,
-                      subtitle: sale.paymentStatus == 'paid'
-                          ? 'Payment completed'
-                          : '${formatCurrency(sale.balanceDue)} due',
+                      subtitle: phone == null || phone.isEmpty
+                          ? sale.paymentStatus == 'paid'
+                                ? 'Payment completed'
+                                : '${formatCurrency(sale.balanceDue)} due'
+                          : phone,
                     ),
                   ),
                   const SizedBox(width: 16),

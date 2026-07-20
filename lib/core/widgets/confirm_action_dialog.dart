@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/error_messages.dart';
+import 'koshvio_dialog.dart';
 
 /// Shows a confirmation dialog. When the user confirms, [action] runs while a
 /// circular progress indicator is shown on the confirm button. The dialog stays
@@ -76,22 +77,10 @@ class _ConfirmActionDialogState extends State<_ConfirmActionDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(widget.message),
-          if (_error != null) ...[
-            const SizedBox(height: 14),
-            Text(
-              _error!,
-              style: const TextStyle(color: AppColors.danger, fontSize: 13),
-            ),
-          ],
-        ],
-      ),
+    return KoshvioDialog(
+      title: widget.title,
+      icon: Icons.warning_amber_rounded,
+      accentColor: widget.confirmColor,
       actions: [
         TextButton(
           onPressed: _isProcessing
@@ -114,6 +103,20 @@ class _ConfirmActionDialogState extends State<_ConfirmActionDialog> {
               : Text(widget.confirmLabel),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.message),
+          if (_error != null) ...[
+            const SizedBox(height: 14),
+            Text(
+              _error!,
+              style: const TextStyle(color: AppColors.danger, fontSize: 13),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

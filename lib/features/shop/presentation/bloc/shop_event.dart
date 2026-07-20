@@ -1,5 +1,8 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../admin/domain/entities/subscription_plan.dart';
+import '../../domain/entities/shop_entity.dart';
+
 abstract class ShopEvent extends Equatable {
   const ShopEvent();
 
@@ -12,16 +15,22 @@ class CreateShopRequested extends ShopEvent {
   final String category;
   final String shopType;
   final String address;
+  final String phone;
   final String registrationNumber;
   final String? logoUrl;
+  final String registrationProofPath;
+  final SubscriptionPlan plan;
 
   const CreateShopRequested({
     required this.name,
     required this.category,
     required this.shopType,
     required this.address,
+    this.phone = '',
     required this.registrationNumber,
     this.logoUrl,
+    required this.registrationProofPath,
+    required this.plan,
   });
 
   @override
@@ -30,8 +39,11 @@ class CreateShopRequested extends ShopEvent {
     category,
     shopType,
     address,
+    phone,
     registrationNumber,
     logoUrl,
+    registrationProofPath,
+    plan,
   ];
 }
 
@@ -41,6 +53,7 @@ class UpdateShopRequested extends ShopEvent {
   final String category;
   final String shopType;
   final String address;
+  final String phone;
   final String registrationNumber;
   final String? logoUrl;
 
@@ -50,6 +63,7 @@ class UpdateShopRequested extends ShopEvent {
     required this.category,
     required this.shopType,
     required this.address,
+    this.phone = '',
     required this.registrationNumber,
     this.logoUrl,
   });
@@ -61,9 +75,25 @@ class UpdateShopRequested extends ShopEvent {
     category,
     shopType,
     address,
+    phone,
     registrationNumber,
     logoUrl,
   ];
+}
+
+class RenewSubscriptionRequested extends ShopEvent {
+  final ShopEntity shop;
+  final String proofPath;
+  final SubscriptionPlan plan;
+
+  const RenewSubscriptionRequested({
+    required this.shop,
+    required this.proofPath,
+    required this.plan,
+  });
+
+  @override
+  List<Object?> get props => [shop, proofPath, plan];
 }
 
 class LoadUserShopsRequested extends ShopEvent {

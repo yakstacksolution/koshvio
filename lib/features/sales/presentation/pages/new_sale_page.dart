@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
@@ -10,6 +11,7 @@ import '../../../inventory/domain/repositories/category_repository.dart';
 import '../../../inventory/domain/repositories/product_repository.dart';
 import '../../../inventory/presentation/inventory_context.dart';
 import '../../domain/entities/sale_entity.dart';
+import '../bloc/sales_bloc.dart';
 import 'sale_checkout_page.dart';
 
 class NewSalePage extends StatefulWidget {
@@ -130,11 +132,15 @@ class _NewSalePageState extends State<NewSalePage> {
 
   Future<void> _reviewSale() async {
     if (_cart.isEmpty) return;
+    final bloc = context.read<SalesBloc>();
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => SaleCheckoutPage(
-          contextData: _inventoryContext,
-          initialItems: _cart.values.toList(),
+        builder: (_) => BlocProvider.value(
+          value: bloc,
+          child: SaleCheckoutPage(
+            contextData: _inventoryContext,
+            initialItems: _cart.values.toList(),
+          ),
         ),
       ),
     );

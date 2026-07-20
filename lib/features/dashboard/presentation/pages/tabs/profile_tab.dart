@@ -12,6 +12,7 @@ import '../../../../auth/presentation/bloc/auth_state.dart';
 import '../../../../auth/presentation/pages/edit_profile_page.dart';
 import '../../../../inventory/presentation/pages/category_management_page.dart';
 import '../../../../inventory/presentation/pages/unit_management_page.dart';
+import '../../../../members/domain/entities/member_entity.dart';
 import '../../../../members/presentation/pages/member_management_page.dart';
 import '../../../../shop/domain/entities/shop_entity.dart';
 import '../../../../shop/presentation/bloc/shop_bloc.dart';
@@ -53,6 +54,7 @@ class _ProfileTabState extends State<ProfileTab> {
     final user = state is Authenticated ? state.user : null;
 
     final shopState = context.watch<ShopBloc>().state;
+    final activeShop = shopState.activeShop;
 
     final String name = (user?.displayName ?? '').trim().isNotEmpty
         ? (user?.displayName ?? '').trim()
@@ -62,160 +64,173 @@ class _ProfileTabState extends State<ProfileTab> {
         ? (user?.email ?? '').trim()
         : 'No email available';
 
-    return SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _PageHeader(title: 'Profile'),
-          const SizedBox(height: 12),
-          Expanded(
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 28),
-              children: [
-                _ProfileRow(
-                  name: name,
-                  email: email,
-                  photoUrl: user?.photoUrl,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const EditProfilePage()),
+    return BlocListener<ShopBloc, ShopState>(
+      listenWhen: (previous, current) =>
+          current.status == ShopStatus.selectionBlocked &&
+          current.errorMessage != null,
+      listener: (context, state) {
+        AppUtils.showSnackBar(context, MsgType.info, state.errorMessage!);
+      },
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _PageHeader(title: 'Profile'),
+            const SizedBox(height: 12),
+            Expanded(
+              child: ListView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 28),
+                children: [
+                  _ProfileRow(
+                    name: name,
+                    email: email,
+                    photoUrl: user?.photoUrl,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const EditProfilePage(),
+                      ),
+                    ),
                   ),
-                ),
 
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                _SectionGroup(
-                  label: 'General',
-                  items: [
-                    _ProfileItem(
-                      title: 'Edit Profile',
-                      icon: Icons.person_outline_rounded,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const EditProfilePage(),
+                  _SectionGroup(
+                    label: 'General',
+                    items: [
+                      _ProfileItem(
+                        title: 'Edit Profile',
+                        icon: Icons.person_outline_rounded,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const EditProfilePage(),
+                          ),
                         ),
                       ),
-                    ),
-                    _ProfileItem(
-                      title: 'Create Shop',
-                      icon: Icons.add_business_rounded,
-                      onTap: _openCreateShopPage,
-                    ),
-                    _ProfileItem(
-                      title: 'My Shops',
-                      icon: Icons.storefront_outlined,
-                      trailingText: shopState.status == ShopStatus.loading
-                          ? '…'
-                          : '${shopState.shops.length}',
-                      trailingIcon: _shopsExpanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      onTap: () =>
-                          setState(() => _shopsExpanded = !_shopsExpanded),
-                    ),
-                  ],
-                ),
-
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeInOut,
-                  alignment: Alignment.topCenter,
-                  child: !_shopsExpanded
-                      ? const SizedBox(width: double.infinity)
-                      : Padding(
-                          padding: const EdgeInsets.only(top: 20),
-                          child: _MyShopsSection(shopState: shopState),
-                        ),
-                ),
-
-                const SizedBox(height: 20),
-
-                _SectionGroup(
-                  label: 'Configuration',
-                  items: [
-                    _ProfileItem(
-                      title: 'Categories',
-                      icon: Icons.category_outlined,
-                      onTap: () => _openInventoryConfiguration(
-                        const CategoryManagementPage(),
+                      _ProfileItem(
+                        title: 'Create Shop',
+                        icon: Icons.add_business_rounded,
+                        onTap: _openCreateShopPage,
                       ),
-                    ),
-                    _ProfileItem(
-                      title: 'Units',
-                      icon: Icons.straighten_rounded,
-                      onTap: () => _openInventoryConfiguration(
-                        const UnitManagementPage(),
+                      _ProfileItem(
+                        title: 'My Shops',
+                        icon: Icons.storefront_outlined,
+                        trailingText: shopState.status == ShopStatus.loading
+                            ? '…'
+                            : '${shopState.shops.length}',
+                        trailingIcon: _shopsExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        onTap: () =>
+                            setState(() => _shopsExpanded = !_shopsExpanded),
                       ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 20),
-
-                _SectionGroup(
-                  label: 'Team',
-                  items: [
-                    _ProfileItem(
-                      title: 'Members',
-                      icon: Icons.group_outlined,
-                      onTap: _openMembers,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 20),
-
-                _SectionGroup(
-                  label: 'Settings',
-                  items: [
-                    _ProfileItem(
-                      title: 'Notifications',
-                      icon: Icons.notifications_none_rounded,
-                      onTap: () {},
-                    ),
-                    _ProfileItem(
-                      title: 'Privacy & Security',
-                      icon: Icons.lock_outline_rounded,
-                      onTap: () {},
-                    ),
-                    _ProfileItem(
-                      title: 'Help & Support',
-                      icon: Icons.help_outline_rounded,
-                      onTap: () {},
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 20),
-
-                _SectionGroup(
-                  label: 'Account',
-                  items: [
-                    _ProfileItem(
-                      title: 'Sign Out',
-                      icon: Icons.logout_rounded,
-                      destructive: true,
-                      onTap: () => _confirmSignOut(context),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                Center(
-                  child: Text(
-                    'Koshvio v1.0.0',
-                    style: KoshvioTheme.getTextTheme(context).bodyTextSmall
-                        ?.copyWith(
-                          color: AppColors.muted,
-                          fontWeight: FontWeight.w500,
-                        ),
+                    ],
                   ),
-                ),
-              ],
+
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeInOut,
+                    alignment: Alignment.topCenter,
+                    child: !_shopsExpanded
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 20),
+                            child: _MyShopsSection(shopState: shopState),
+                          ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  if (activeShop == null ||
+                      activeShop.can(MemberPermission.manageCategories))
+                    _SectionGroup(
+                      label: 'Configuration',
+                      items: [
+                        _ProfileItem(
+                          title: 'Categories',
+                          icon: Icons.category_outlined,
+                          onTap: () => _openInventoryConfiguration(
+                            const CategoryManagementPage(),
+                          ),
+                        ),
+                        _ProfileItem(
+                          title: 'Units',
+                          icon: Icons.straighten_rounded,
+                          onTap: () => _openInventoryConfiguration(
+                            const UnitManagementPage(),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                  const SizedBox(height: 20),
+
+                  if (activeShop == null || activeShop.isOwnerOrAdmin)
+                    _SectionGroup(
+                      label: 'Team',
+                      items: [
+                        _ProfileItem(
+                          title: 'Members',
+                          icon: Icons.group_outlined,
+                          onTap: _openMembers,
+                        ),
+                      ],
+                    ),
+
+                  const SizedBox(height: 20),
+
+                  _SectionGroup(
+                    label: 'Settings',
+                    items: [
+                      _ProfileItem(
+                        title: 'Notifications',
+                        icon: Icons.notifications_none_rounded,
+                        onTap: () {},
+                      ),
+                      _ProfileItem(
+                        title: 'Privacy & Security',
+                        icon: Icons.lock_outline_rounded,
+                        onTap: () {},
+                      ),
+                      _ProfileItem(
+                        title: 'Help & Support',
+                        icon: Icons.help_outline_rounded,
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  _SectionGroup(
+                    label: 'Account',
+                    items: [
+                      _ProfileItem(
+                        title: 'Sign Out',
+                        icon: Icons.logout_rounded,
+                        destructive: true,
+                        onTap: () => _confirmSignOut(context),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  Center(
+                    child: Text(
+                      'Koshvio v1.0.0',
+                      style: KoshvioTheme.getTextTheme(context).bodyTextSmall
+                          ?.copyWith(
+                            color: AppColors.muted,
+                            fontWeight: FontWeight.w500,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -230,6 +245,14 @@ class _ProfileTabState extends State<ProfileTab> {
       );
       return;
     }
+    if (!shop.isOwnerOrAdmin) {
+      AppUtils.showSnackBar(
+        context,
+        MsgType.info,
+        'You do not have permission to manage members',
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MemberManagementPage(businessId: shop.businessId),
@@ -238,11 +261,20 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   void _openInventoryConfiguration(Widget page) {
-    if (context.read<ShopBloc>().state.activeShop == null) {
+    final shop = context.read<ShopBloc>().state.activeShop;
+    if (shop == null) {
       AppUtils.showSnackBar(
         context,
         MsgType.info,
         'Create or select a shop first',
+      );
+      return;
+    }
+    if (!shop.can(MemberPermission.manageCategories)) {
+      AppUtils.showSnackBar(
+        context,
+        MsgType.info,
+        'You do not have permission to manage configuration',
       );
       return;
     }
@@ -580,8 +612,17 @@ class _MyShopsSection extends StatelessWidget {
           _ShopRow(
             shop: shops[i],
             isActive: shops[i].id == shopState.activeShop?.id,
-            onTap: () =>
-                context.read<ShopBloc>().add(SelectShopRequested(shops[i].id)),
+            onTap: () {
+              if (!shops[i].isActive) {
+                AppUtils.showSnackBar(
+                  context,
+                  MsgType.info,
+                  'You need to verify your shop. Please wait.',
+                );
+                return;
+              }
+              context.read<ShopBloc>().add(SelectShopRequested(shops[i].id));
+            },
             onEdit: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => CreateShopPage(shop: shops[i])),
             ),
@@ -617,6 +658,21 @@ class _ShopRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
+    final selectable = shop.isActive;
+    final statusLabel = switch (shop.status) {
+      'approved' || 'active' => 'Verified',
+      'pending' => 'Pending',
+      'blocked' => 'Blocked',
+      'suspended' => 'Suspended',
+      _ => shop.status.isEmpty ? 'Pending' : shop.status,
+    };
+    final statusColor = switch (shop.status) {
+      'approved' || 'active' => AppColors.success,
+      'pending' => AppColors.warning,
+      'blocked' => AppColors.danger,
+      'suspended' => AppColors.warning,
+      _ => AppColors.textSecondary,
+    };
 
     return Material(
       color: Colors.transparent,
@@ -654,6 +710,7 @@ class _ShopRow extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
+                flex: 2,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -663,6 +720,9 @@ class _ShopRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyTextMedium?.copyWith(
                         fontWeight: FontWeight.w600,
+                        color: selectable
+                            ? AppColors.textPrimary
+                            : AppColors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -678,6 +738,8 @@ class _ShopRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
+              _ShopStatusBadge(label: statusLabel, color: statusColor),
+              const SizedBox(width: 8),
               if (isActive)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -708,10 +770,12 @@ class _ShopRow extends StatelessWidget {
                   ),
                 )
               else
-                const Icon(
-                  Icons.radio_button_unchecked_rounded,
+                Icon(
+                  selectable
+                      ? Icons.radio_button_unchecked_rounded
+                      : Icons.lock_outline_rounded,
                   color: AppColors.muted,
-                  size: 20,
+                  size: selectable ? 20 : 18,
                 ),
               const SizedBox(width: 6),
               IconButton(
@@ -726,6 +790,36 @@ class _ShopRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShopStatusBadge extends StatelessWidget {
+  const _ShopStatusBadge({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: textTheme.bodyTextSmall?.copyWith(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

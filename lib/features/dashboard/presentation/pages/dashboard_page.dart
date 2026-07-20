@@ -5,11 +5,14 @@ import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../auth/presentation/pages/login_page.dart';
 import '../../../inventory/presentation/pages/inventory_dashboard_page.dart';
+import '../../../members/domain/entities/member_entity.dart';
 import '../../../reports/presentation/pages/reports_dashboard_page.dart';
+import '../../../shop/domain/entities/shop_entity.dart';
 import '../../../sales/presentation/pages/sales_dashboard_page.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_event.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
+import '../../../shop/presentation/widgets/shop_access_locked_view.dart';
 import '../widgets/koshvio_bottom_nav_bar.dart';
 import 'tabs/home_tab.dart';
 import 'tabs/profile_tab.dart';
@@ -21,7 +24,8 @@ class DashboardPage extends StatefulWidget {
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
   late final PageController _pageController;
   late final List<Widget> _tabs;
@@ -30,6 +34,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pageController = PageController();
     _tabs = [
       _RetainedDashboardTab(child: HomeTab(onSelectTab: _selectTab)),
@@ -59,8 +64,16 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<ShopBloc>().add(const LoadUserShopsRequested());
+    }
   }
 
   static const _navItems = [
@@ -102,31 +115,49 @@ class _DashboardPageState extends State<DashboardPage> {
           );
         }
       },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: PageView(
-          controller: _pageController,
-          physics: const NeverScrollableScrollPhysics(),
-          onPageChanged: (index) {
-            if (index != _currentIndex) {
-              setState(() => _currentIndex = index);
-            }
-          },
-          children: _tabs,
-        ),
-        bottomNavigationBar: RepaintBoundary(
-          child: KoshvioBottomNavBar(
-            currentIndex: _currentIndex,
-            items: _navItems,
-            onTap: _selectTab,
-          ),
-        ),
+      child: BlocBuilder<ShopBloc, ShopState>(
+        buildWhen: (prev, curr) => prev.activeShop != curr.activeShop,
+        builder: (context, shopState) {
+          final activeShop = shopState.activeShop;
+          if (activeShop != null && !activeShop.canUseBusinessFeatures) {
+            return ShopAccessLockedView(shop: activeShop);
+          }
+          return Scaffold(
+            backgroundColor: AppColors.background,
+            body: PageView(
+              controller: _pageController,
+              physics: const NeverScrollableScrollPhysics(),
+              onPageChanged: (index) {
+                if (index != _currentIndex) {
+                  setState(() => _currentIndex = index);
+                }
+              },
+              children: _tabs,
+            ),
+            bottomNavigationBar: RepaintBoundary(
+              child: KoshvioBottomNavBar(
+                currentIndex: _currentIndex,
+                items: _navItems,
+                onTap: _selectTab,
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
   void _selectTab(int index) {
     if (index < 0 || index >= _navItems.length || index == _currentIndex) {
+      return;
+    }
+    final activeShop = context.read<ShopBloc>().state.activeShop;
+    if (activeShop != null && !_canOpenTab(activeShop, index)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You do not have permission to access this section.'),
+        ),
+      );
       return;
     }
     setState(() => _currentIndex = index);
@@ -151,6 +182,19 @@ class _DashboardPageState extends State<DashboardPage> {
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  bool _canOpenTab(ShopEntity shop, int index) {
+    if (index == 1) return shop.can(MemberPermission.stockOut);
+    if (index == 2) {
+      return shop.can(MemberPermission.manageProducts) ||
+          shop.can(MemberPermission.manageCategories) ||
+          shop.can(MemberPermission.stockIn) ||
+          shop.can(MemberPermission.stockOut) ||
+          shop.can(MemberPermission.adjustStock);
+    }
+    if (index == 3) return shop.can(MemberPermission.viewReports);
+    return true;
   }
 }
 

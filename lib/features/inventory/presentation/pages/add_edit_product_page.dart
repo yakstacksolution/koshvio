@@ -17,6 +17,7 @@ import '../../domain/repositories/product_repository.dart';
 import '../bloc/category/category_bloc.dart';
 import '../bloc/category/category_event.dart';
 import '../bloc/category/category_state.dart';
+import '../bloc/inventory_refresh_cubit.dart';
 import '../bloc/product/product_bloc.dart';
 import '../bloc/product/product_event.dart';
 import '../bloc/product/product_state.dart';
@@ -225,6 +226,7 @@ class _ProductFormState extends State<_ProductForm> {
     return BlocListener<ProductBloc, ProductState>(
       listener: (context, state) {
         if (state.status == ProductStatus.saved) {
+          sl<InventoryRefreshCubit>().productsChanged(widget.ctx.shopId);
           AppUtils.showSnackBar(
             context,
             MsgType.success,

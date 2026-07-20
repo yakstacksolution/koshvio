@@ -66,14 +66,18 @@ class CustomButton extends StatelessWidget {
                 Icon(icon, size: 18, color: resolvedForeground),
                 const SizedBox(width: 6),
               ],
-              Text(
-                text,
-                style: KoshvioTheme.getTextTheme(context).bodyTextSmall
-                    ?.copyWith(
-                      color: resolvedForeground,
-                      fontWeight: fontWeight,
-                      fontSize: fontSize,
-                    ),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KoshvioTheme.getTextTheme(context).bodyTextSmall
+                      ?.copyWith(
+                        color: resolvedForeground,
+                        fontWeight: fontWeight,
+                        fontSize: fontSize,
+                      ),
+                ),
               ),
             ],
           );

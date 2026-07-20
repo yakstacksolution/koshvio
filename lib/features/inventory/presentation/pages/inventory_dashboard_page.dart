@@ -7,6 +7,7 @@ import '../../../../injection_container.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
 import '../../domain/entities/product_entity.dart';
+import '../bloc/inventory_refresh_cubit.dart';
 import '../bloc/product/product_bloc.dart';
 import '../bloc/product/product_event.dart';
 import '../bloc/product/product_state.dart';
@@ -65,64 +66,74 @@ class _DashboardView extends StatelessWidget {
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => context.read<ProductBloc>().add(
-          LoadProductsRequested(ProductFilter(shopId: ctx.shopId)),
-        ),
-        child: BlocBuilder<ProductBloc, ProductState>(
-          builder: (context, state) {
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  ctx.shopName,
-                  style: textTheme.bodyTextSmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _KpiGrid(state: state),
-                const SizedBox(height: 24),
-                Text(
-                  'MANAGE',
-                  style: textTheme.bodyTextSmall?.copyWith(
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _ActionTile(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'Products',
-                  subtitle: '${state.products.length} items',
-                  onTap: () => _push(context, const ProductListPage()),
-                ),
-                _ActionTile(
-                  icon: Icons.warning_amber_rounded,
-                  title: 'Low stock',
-                  subtitle: '${state.lowStockCount} need reorder',
-                  onTap: () => _push(
-                    context,
-                    const ProductListPage(
-                      initialStockFilter: ProductStockFilter.low,
-                    ),
-                  ),
-                ),
-                _ActionTile(
-                  icon: Icons.remove_shopping_cart_outlined,
-                  title: 'Out of stock',
-                  subtitle: '${state.outOfStockCount} items',
-                  onTap: () => _push(
-                    context,
-                    const ProductListPage(
-                      initialStockFilter: ProductStockFilter.outOfStock,
-                    ),
-                  ),
-                ),
-              ],
+      body: BlocListener<InventoryRefreshCubit, InventoryRefreshState>(
+        bloc: sl<InventoryRefreshCubit>(),
+        listener: (context, refresh) {
+          if (refresh.shopId == ctx.shopId) {
+            context.read<ProductBloc>().add(
+              LoadProductsRequested(ProductFilter(shopId: ctx.shopId)),
             );
-          },
+          }
+        },
+        child: RefreshIndicator(
+          onRefresh: () async => context.read<ProductBloc>().add(
+            LoadProductsRequested(ProductFilter(shopId: ctx.shopId)),
+          ),
+          child: BlocBuilder<ProductBloc, ProductState>(
+            builder: (context, state) {
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    ctx.shopName,
+                    style: textTheme.bodyTextSmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _KpiGrid(state: state),
+                  const SizedBox(height: 24),
+                  Text(
+                    'MANAGE',
+                    style: textTheme.bodyTextSmall?.copyWith(
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _ActionTile(
+                    icon: Icons.inventory_2_outlined,
+                    title: 'Products',
+                    subtitle: '${state.products.length} items',
+                    onTap: () => _push(context, const ProductListPage()),
+                  ),
+                  _ActionTile(
+                    icon: Icons.warning_amber_rounded,
+                    title: 'Low stock',
+                    subtitle: '${state.lowStockCount} need reorder',
+                    onTap: () => _push(
+                      context,
+                      const ProductListPage(
+                        initialStockFilter: ProductStockFilter.low,
+                      ),
+                    ),
+                  ),
+                  _ActionTile(
+                    icon: Icons.remove_shopping_cart_outlined,
+                    title: 'Out of stock',
+                    subtitle: '${state.outOfStockCount} items',
+                    onTap: () => _push(
+                      context,
+                      const ProductListPage(
+                        initialStockFilter: ProductStockFilter.outOfStock,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

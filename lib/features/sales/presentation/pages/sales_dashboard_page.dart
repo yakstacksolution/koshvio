@@ -117,6 +117,7 @@ class _SalesViewState extends State<_SalesView> {
       if (query.isNotEmpty &&
           !sale.saleNumber.toLowerCase().contains(query) &&
           !(sale.customerName?.toLowerCase().contains(query) ?? false) &&
+          !(sale.customerPhone?.toLowerCase().contains(query) ?? false) &&
           !sale.items.any(
             (item) =>
                 item.productName.toLowerCase().contains(query) ||
@@ -145,21 +146,25 @@ class _SalesViewState extends State<_SalesView> {
   }
 
   Future<void> _newSale() async {
-    final saved = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const NewSalePage()));
-    if (saved == true && mounted) {
-      context.read<SalesBloc>().add(LoadSalesRequested(widget.shopId));
-    }
+    final bloc = context.read<SalesBloc>();
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            BlocProvider.value(value: bloc, child: const NewSalePage()),
+      ),
+    );
   }
 
   Future<void> _openSale(SaleEntity sale) async {
-    final changed = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => SaleDetailPage(sale: sale)));
-    if (changed == true && mounted) {
-      context.read<SalesBloc>().add(LoadSalesRequested(widget.shopId));
-    }
+    final bloc = context.read<SalesBloc>();
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BlocProvider.value(
+          value: bloc,
+          child: SaleDetailPage(sale: sale),
+        ),
+      ),
+    );
   }
 
   @override
@@ -688,6 +693,7 @@ class _SaleRecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
     final customer = sale.customerName?.trim();
+    final phone = sale.customerPhone?.trim();
     final statusLabel = sale.isVoided
         ? 'Voided'
         : switch (sale.paymentStatus) {
@@ -757,7 +763,8 @@ class _SaleRecordCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${sale.saleNumber}  •  ${sale.items.length} '
+                        '${phone == null || phone.isEmpty ? sale.saleNumber : phone}  •  '
+                        '${sale.items.length} '
                         'item${sale.items.length == 1 ? '' : 's'}  •  '
                         '${_shortTime(sale.createdAt)}',
                         maxLines: 1,

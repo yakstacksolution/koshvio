@@ -48,4 +48,17 @@ class AppColors {
 
   // ── Shadows ───────────────────────────────────────────────────────────────
   static const cardShadow = Color(0x0F0F172A); // textPrimary @ 6 % opacity
+
+  // ── Dark theme tokens ──────────────────────────────────────────────────────
+  // Used by the admin panel (built theme-aware) and the dark ThemeData. Legacy
+  // business screens reference the light constants above directly, so they stay
+  // light until migrated; new theme-aware surfaces pick these up automatically.
+  static const backgroundDark = Color(0xFF0B1120);
+  static const cardDark = Color(0xFF141B2D);
+  static const surfaceDark = Color(0xFF1B2337);
+  static const textPrimaryDark = Color(0xFFF1F5F9);
+  static const textSecondaryDark = Color(0xFF94A3B8);
+  static const mutedDark = Color(0xFF64748B);
+  static const borderDark = Color(0xFF283349);
+  static const primaryOnDark = Color(0xFF22C55E);
 }

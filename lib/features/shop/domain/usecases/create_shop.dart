@@ -4,6 +4,7 @@ import '../../../../core/errors/failures.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../entities/shop_entity.dart';
 import '../repositories/shop_repository.dart';
+import '../../../admin/domain/entities/subscription_plan.dart';
 
 class CreateShop implements UseCase<ShopEntity, CreateShopParams> {
   final ShopRepository repository;
@@ -17,8 +18,11 @@ class CreateShop implements UseCase<ShopEntity, CreateShopParams> {
       category: params.category,
       shopType: params.shopType,
       address: params.address,
+      phone: params.phone,
       registrationNumber: params.registrationNumber,
       logoUrl: params.logoUrl,
+      registrationProofPath: params.registrationProofPath,
+      plan: params.plan,
     );
   }
 }
@@ -28,15 +32,21 @@ class CreateShopParams {
   final String category;
   final String shopType;
   final String address;
+  final String phone;
   final String registrationNumber;
   final String? logoUrl;
+  final String registrationProofPath;
+  final SubscriptionPlan plan;
 
   CreateShopParams({
     required this.name,
     required this.category,
     required this.shopType,
     required this.address,
+    this.phone = '',
     required this.registrationNumber,
     this.logoUrl,
+    required this.registrationProofPath,
+    required this.plan,
   });
 }

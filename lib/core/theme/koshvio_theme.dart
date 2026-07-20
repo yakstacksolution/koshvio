@@ -8,6 +8,9 @@ class KoshvioTheme {
   KoshvioTheme._();
 
   static ThemeData setTheme(BuildContext context) {
+    final textTheme = GoogleFonts.poppinsTextTheme(
+      ThemeData(brightness: Brightness.light).textTheme,
+    );
     return ThemeData(
       useMaterial3: true,
       primaryColor: AppColors.primary,
@@ -20,8 +23,24 @@ class KoshvioTheme {
       scaffoldBackgroundColor: AppColors.background,
       cardColor: AppColors.card,
       dividerColor: AppColors.border,
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        titleTextStyle: textTheme.titleLarge?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w800,
+        ),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: AppColors.textSecondary,
+        ),
+      ),
 
-      textTheme: GoogleFonts.poppinsTextTheme(Theme.of(context).textTheme),
+      // Build from a fresh light ThemeData (not the ambient theme) so its
+      // TextStyle `inherit` flags match the dark theme's — otherwise animating
+      // between the two on a themeMode switch throws "Failed to interpolate
+      // TextStyles with different inherit values".
+      textTheme: textTheme,
 
       textSelectionTheme: TextSelectionThemeData(
         selectionColor: AppColors.primary.withValues(alpha: 0.3),
@@ -71,11 +90,10 @@ class KoshvioTheme {
         backgroundColor: AppColors.background,
         centerTitle: true,
         iconTheme: const IconThemeData(color: AppColors.textPrimary),
-        titleTextStyle: GoogleFonts.poppins(
-          textStyle: getTextTheme(context).headingSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
+        titleTextStyle: textTheme.headlineSmall?.copyWith(
+          fontSize: AppFontSizes.headingSmall,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
         ),
       ),
 
@@ -96,7 +114,7 @@ class KoshvioTheme {
         ),
       ),
 
-      elevatedButtonTheme: getElevatedButtonTheme(context),
+      elevatedButtonTheme: _elevatedButtonTheme(textTheme),
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -158,6 +176,110 @@ class KoshvioTheme {
           TargetPlatform.android: CupertinoPageTransitionsBuilder(),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         },
+      ),
+    );
+  }
+
+  /// Dark counterpart of [setTheme]. Consumed app-wide via
+  /// `MaterialApp.darkTheme` + a persisted [themeMode]. Surfaces that read
+  /// `Theme.of(context)` / `colorScheme` (the admin panel) adapt automatically.
+  static ThemeData setDarkTheme(BuildContext context) {
+    final textTheme = GoogleFonts.poppinsTextTheme(
+      ThemeData(brightness: Brightness.dark).textTheme,
+    );
+    final base = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      primaryColor: AppColors.primaryOnDark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.primary,
+        brightness: Brightness.dark,
+        primary: AppColors.primaryOnDark,
+        surface: AppColors.cardDark,
+        onSurface: AppColors.textPrimaryDark,
+        error: AppColors.danger,
+      ),
+      scaffoldBackgroundColor: AppColors.backgroundDark,
+      cardColor: AppColors.cardDark,
+      dividerColor: AppColors.borderDark,
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.cardDark,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        titleTextStyle: textTheme.titleLarge?.copyWith(
+          color: AppColors.textPrimaryDark,
+          fontWeight: FontWeight.w800,
+        ),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: AppColors.textSecondaryDark,
+        ),
+      ),
+      textTheme: textTheme,
+      appBarTheme: AppBarTheme(
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: AppColors.backgroundDark,
+        centerTitle: true,
+        iconTheme: const IconThemeData(color: AppColors.textPrimaryDark),
+        titleTextStyle: textTheme.headlineSmall?.copyWith(
+          fontSize: AppFontSizes.headingSmall,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimaryDark,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.surfaceDark,
+        hintStyle: const TextStyle(color: AppColors.mutedDark),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.borderDark),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.borderDark),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.primaryOnDark),
+        ),
+      ),
+      elevatedButtonTheme: _elevatedButtonTheme(
+        textTheme,
+        backgroundColor: AppColors.primaryOnDark,
+      ),
+      iconTheme: const IconThemeData(color: AppColors.textSecondaryDark),
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      platform: TargetPlatform.iOS,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
+    );
+    return base;
+  }
+
+  static ElevatedButtonThemeData _elevatedButtonTheme(
+    TextTheme textTheme, {
+    Color backgroundColor = AppColors.primary,
+  }) {
+    return ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: backgroundColor,
+        disabledBackgroundColor: AppColors.muted,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        textStyle: textTheme.labelLarge?.copyWith(
+          fontSize: AppFontSizes.bodyTextLarge,
+        ),
       ),
     );
   }

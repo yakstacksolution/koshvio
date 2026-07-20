@@ -29,6 +29,7 @@ import 'features/inventory/domain/repositories/category_repository.dart';
 import 'features/inventory/domain/repositories/product_repository.dart';
 import 'features/inventory/domain/repositories/unit_repository.dart';
 import 'features/inventory/presentation/bloc/category/category_bloc.dart';
+import 'features/inventory/presentation/bloc/inventory_refresh_cubit.dart';
 import 'features/inventory/presentation/bloc/product/product_bloc.dart';
 import 'features/inventory/presentation/bloc/unit/unit_bloc.dart';
 import 'features/members/data/datasources/member_remote_data_source.dart';
@@ -39,6 +40,18 @@ import 'features/sales/data/datasources/sales_remote_data_source.dart';
 import 'features/sales/data/repositories/sales_repository_impl.dart';
 import 'features/sales/domain/repositories/sales_repository.dart';
 import 'features/sales/presentation/bloc/sales_bloc.dart';
+import 'core/theme/theme_cubit.dart';
+import 'features/admin/data/datasources/admin_remote_data_source.dart';
+import 'features/admin/data/repositories/admin_repository_impl.dart';
+import 'features/admin/domain/repositories/admin_repository.dart';
+import 'features/admin/presentation/cubit/activity_cubit.dart';
+import 'features/admin/presentation/cubit/admin_dashboard_cubit.dart';
+import 'features/admin/presentation/cubit/admin_reports_cubit.dart';
+import 'features/admin/presentation/cubit/notification_cubit.dart';
+import 'features/admin/presentation/cubit/payment_cubit.dart';
+import 'features/admin/presentation/cubit/shop_mgmt_cubit.dart';
+import 'features/admin/presentation/cubit/subscription_cubit.dart';
+import 'features/admin/presentation/cubit/user_mgmt_cubit.dart';
 
 final sl = GetIt.instance;
 
@@ -60,7 +73,7 @@ void setupDependencies() {
   sl.registerLazySingleton<AuthRepository>(() => AuthRepositoryImpl(sl()));
   sl.registerLazySingleton<ShopRepository>(
     () => ShopRepositoryImpl(
-      ShopRemoteDataSourceImpl(auth: sl(), firestore: sl()),
+      ShopRemoteDataSourceImpl(auth: sl(), firestore: sl(), cloudinary: sl()),
     ),
   );
   sl.registerLazySingleton<UnitRepository>(
@@ -114,9 +127,29 @@ void setupDependencies() {
   );
 
   // Inventory blocs.
+  sl.registerLazySingleton(() => InventoryRefreshCubit());
   sl.registerFactory(() => UnitBloc(repository: sl()));
   sl.registerFactory(() => CategoryBloc(repository: sl()));
   sl.registerFactory(() => ProductBloc(repository: sl()));
   sl.registerFactory(() => MemberBloc(repository: sl()));
   sl.registerFactory(() => SalesBloc(repository: sl()));
+
+  // ── Theme ──────────────────────────────────────────────────────────────────
+  // Singleton so the chosen theme mode is shared across the whole app.
+  sl.registerLazySingleton(() => ThemeCubit());
+
+  // ── Admin panel ─────────────────────────────────────────────────────────────
+  sl.registerLazySingleton<AdminRepository>(
+    () => AdminRepositoryImpl(
+      AdminRemoteDataSource(firestore: sl(), auth: sl(), cloudinary: sl()),
+    ),
+  );
+  sl.registerFactory(() => AdminDashboardCubit(sl()));
+  sl.registerFactory(() => AdminReportsCubit(sl()));
+  sl.registerFactory(() => ShopMgmtCubit(sl()));
+  sl.registerFactory(() => UserMgmtCubit(sl()));
+  sl.registerFactory(() => SubscriptionCubit(sl()));
+  sl.registerFactory(() => PaymentCubit(sl()));
+  sl.registerFactory(() => ActivityCubit(sl()));
+  sl.registerFactory(() => NotificationCubit(sl()));
 }

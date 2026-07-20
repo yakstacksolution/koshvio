@@ -20,6 +20,7 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
   }) : super(const ShopState()) {
     on<LoadUserShopsRequested>(_onLoadUserShops);
     on<CreateShopRequested>(_onCreateShop);
+    on<RenewSubscriptionRequested>(_onRenewSubscription);
     on<UpdateShopRequested>(_onUpdateShop);
     on<SelectShopRequested>(_onSelectShop);
     on<ShopsReset>((event, emit) => emit(const ShopState()));
@@ -43,21 +44,28 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         );
       },
       (shops) async {
-        // Restore the persisted active shop; fall back to the first shop.
+        // Restore the persisted active shop; otherwise use the first approved
+        // shop. Pending shops stay visible in the list but are not selectable.
         final activeIdResult = await repository.getActiveShopId();
         final savedId = activeIdResult.getOrElse(() => null);
 
-        final activeShopId = shops.any((s) => s.id == savedId)
-            ? savedId
-            : (shops.isNotEmpty ? shops.first.id : null);
+        final savedShop = _firstShopWhere(shops, (shop) => shop.id == savedId);
+        final fallbackShop = _firstShopWhere(shops, (shop) => shop.isActive);
+        final activeShopId = savedShop?.isActive == true
+            ? savedShop!.id
+            : fallbackShop?.id;
 
         emit(
           state.copyWith(
             status: ShopStatus.loaded,
             shops: shops,
             activeShopId: activeShopId,
+            clearActiveShop: activeShopId == null,
           ),
         );
+        if (activeShopId != null && activeShopId != savedId) {
+          await repository.setActiveShop(activeShopId);
+        }
       },
     );
   }
@@ -74,8 +82,11 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         category: event.category,
         shopType: event.shopType,
         address: event.address,
+        phone: event.phone,
         registrationNumber: event.registrationNumber,
         logoUrl: event.logoUrl,
+        registrationProofPath: event.registrationProofPath,
+        plan: event.plan,
       ),
     );
 
@@ -91,9 +102,8 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
       (shop) async {
         final shops = [shop, ...state.shops];
 
-        // First shop becomes the active one automatically.
         var activeShopId = state.activeShopId;
-        if (activeShopId == null || state.shops.isEmpty) {
+        if (shop.isActive && (activeShopId == null || state.shops.isEmpty)) {
           activeShopId = shop.id;
           await repository.setActiveShop(shop.id);
         }
@@ -123,6 +133,7 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         'category': event.category,
         'shop_type': event.shopType,
         'address': event.address,
+        'phone': event.phone,
         'registration_number': event.registrationNumber,
         'logo_url': event.logoUrl,
       },
@@ -145,11 +156,19 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
             category: event.category,
             shopType: event.shopType,
             address: event.address,
+            phone: event.phone,
             registrationNumber: event.registrationNumber,
             logoUrl: event.logoUrl,
             userId: shop.userId,
             createdAt: shop.createdAt,
             updatedAt: DateTime.now(),
+            status: shop.status,
+            statusReason: shop.statusReason,
+            registrationProofUrl: shop.registrationProofUrl,
+            subscription: shop.subscription,
+            memberRole: shop.memberRole,
+            memberPermissions: shop.memberPermissions,
+            memberActive: shop.memberActive,
           );
         }).toList();
 
@@ -159,11 +178,59 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
     );
   }
 
+  Future<void> _onRenewSubscription(
+    RenewSubscriptionRequested event,
+    Emitter<ShopState> emit,
+  ) async {
+    emit(state.copyWith(status: ShopStatus.creating));
+
+    final result = await repository.submitSubscriptionRenewal(
+      shop: event.shop,
+      proofPath: event.proofPath,
+      plan: event.plan,
+    );
+
+    await result.fold(
+      (failure) async {
+        emit(
+          state.copyWith(
+            status: ShopStatus.failure,
+            errorMessage: failure.message,
+          ),
+        );
+      },
+      (_) async {
+        add(const LoadUserShopsRequested());
+      },
+    );
+  }
+
   Future<void> _onSelectShop(
     SelectShopRequested event,
     Emitter<ShopState> emit,
   ) async {
     if (event.shopId == state.activeShopId) return;
+
+    ShopEntity? selectedShop;
+    for (final shop in state.shops) {
+      if (shop.id == event.shopId) {
+        selectedShop = shop;
+        break;
+      }
+    }
+    if (selectedShop == null) return;
+    if (!selectedShop.isActive) {
+      emit(
+        state.copyWith(
+          status: ShopStatus.selectionBlocked,
+          errorMessage: selectedShop.status == 'pending'
+              ? 'Please wait to verify your shop.'
+              : 'This shop is not available right now.',
+        ),
+      );
+      emit(state.copyWith(status: ShopStatus.loaded, errorMessage: null));
+      return;
+    }
 
     final previousId = state.activeShopId;
 
@@ -183,4 +250,14 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
       (_) {},
     );
   }
+}
+
+ShopEntity? _firstShopWhere(
+  List<ShopEntity> shops,
+  bool Function(ShopEntity shop) test,
+) {
+  for (final shop in shops) {
+    if (test(shop)) return shop;
+  }
+  return null;
 }

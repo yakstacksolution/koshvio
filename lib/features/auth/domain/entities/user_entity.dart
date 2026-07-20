@@ -10,6 +10,10 @@ class UserEntity extends Equatable {
   final String? address;
   final String? userType;
 
+  /// Platform role. `'super_admin'` unlocks the admin panel; anything else
+  /// (including a missing value) is treated as a regular business user.
+  final String role;
+
   const UserEntity({
     required this.uid,
     required this.email,
@@ -19,7 +23,10 @@ class UserEntity extends Equatable {
     this.gender,
     this.address,
     this.userType,
+    this.role = 'user',
   });
+
+  bool get isSuperAdmin => role == 'super_admin';
 
   @override
   List<Object?> get props => [
@@ -31,5 +38,6 @@ class UserEntity extends Equatable {
     gender,
     address,
     userType,
+    role,
   ];
 }

@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/koshvio_theme.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/widgets/custom_button.dart';
+import '../../../core/widgets/koshvio_dialog.dart';
 import '../../../core/services/cloudinary_service.dart';
 import '../../media/data/datasources/media_remote_data_source.dart';
 import '../../media/data/repositories/media_repository_impl.dart';
@@ -538,13 +539,9 @@ class _MediaLibrarySheetState extends State<MediaLibrarySheet> {
     final bool? result = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('Upload media'),
-          content: Text(
-            isSingle
-                ? 'Do you want to upload "$fileLabel" to media library?'
-                : 'Do you want to upload $fileLabel to media library?',
-          ),
+        return KoshvioDialog(
+          title: 'Upload media',
+          icon: Icons.cloud_upload_outlined,
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -555,6 +552,11 @@ class _MediaLibrarySheetState extends State<MediaLibrarySheet> {
               child: const Text('Upload'),
             ),
           ],
+          child: Text(
+            isSingle
+                ? 'Do you want to upload "$fileLabel" to media library?'
+                : 'Do you want to upload $fileLabel to media library?',
+          ),
         );
       },
     );
@@ -571,11 +573,10 @@ class _MediaLibrarySheetState extends State<MediaLibrarySheet> {
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('Remove from media library'),
-          content: Text(
-            'Do you want to remove "${item.name}" from your saved collection?',
-          ),
+        return KoshvioDialog(
+          title: 'Remove from media library',
+          icon: Icons.delete_outline_rounded,
+          accentColor: AppColors.danger,
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -586,6 +587,9 @@ class _MediaLibrarySheetState extends State<MediaLibrarySheet> {
               child: const Text('Remove'),
             ),
           ],
+          child: Text(
+            'Do you want to remove "${item.name}" from your saved collection?',
+          ),
         );
       },
     );
@@ -1064,11 +1068,15 @@ class _BottomSelectionBar extends StatelessWidget {
           ),
           SizedBox(
             height: 40,
-            width: 180,
+            width: 156,
             child: CustomButton(
-              text: allowMultiple ? 'Use Selected Items' : 'Use Selected Item',
+              text: allowMultiple ? 'Use Selected' : 'Use Item',
               icon: Icons.arrow_forward_rounded,
               onPressed: onConfirm,
+              minHeight: 40,
+              minWidth: 0,
+              fontSize: 12,
+              verticalPadding: 0,
             ),
           ),
         ],

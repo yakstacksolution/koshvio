@@ -116,9 +116,9 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     // errors, so this write is not wrapped.
     final Map<String, dynamic> profileData = {
       'displayName': fullName,
-      if (phone != null) 'phone': phone,
-      if (gender != null) 'gender': gender,
-      if (address != null) 'address': address,
+      'phone': ?phone,
+      'gender': ?gender,
+      'address': ?address,
       'updatedAt': FieldValue.serverTimestamp(),
     };
 

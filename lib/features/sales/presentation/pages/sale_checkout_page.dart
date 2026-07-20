@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/widgets/custom_text_field.dart';
+import '../../../../core/widgets/koshvio_dialog.dart';
 import '../../../../injection_container.dart';
 import '../../../inventory/presentation/inventory_context.dart';
+import '../../../inventory/presentation/bloc/inventory_refresh_cubit.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../../domain/repositories/sales_repository.dart';
 import '../../domain/services/sale_calculator.dart';
+import '../bloc/sales_bloc.dart';
 
 class SaleCheckoutPage extends StatefulWidget {
   const SaleCheckoutPage({
@@ -30,6 +34,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
   final _tax = TextEditingController(text: '0');
   final _paidAmount = TextEditingController(text: '0');
   final _customer = TextEditingController();
+  final _customerPhone = TextEditingController();
   final _note = TextEditingController();
   late List<SaleLineInput> _items;
   String _paymentChoice = 'paid';
@@ -48,6 +53,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
     _tax.dispose();
     _paidAmount.dispose();
     _customer.dispose();
+    _customerPhone.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -99,37 +105,9 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
 
     final updated = await showDialog<SaleLineInput>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(item.productName),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CustomTextField(
-              controller: quantity,
-              labelText: 'Quantity',
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              validator: (_) => null,
-            ),
-            const SizedBox(height: 16),
-            CustomTextField(
-              controller: price,
-              labelText: 'Selling price',
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              validator: (_) => null,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${_quantity(item.availableStock)} available',
-              style: KoshvioTheme.getTextTheme(
-                dialogContext,
-              ).bodyTextSmall?.copyWith(color: AppColors.textSecondary),
-            ),
-          ],
-        ),
+      builder: (dialogContext) => KoshvioDialog(
+        title: item.productName,
+        icon: Icons.edit_note_rounded,
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
@@ -161,6 +139,35 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
             child: const Text('Update'),
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CustomTextField(
+              controller: quantity,
+              labelText: 'Quantity',
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator: (_) => null,
+            ),
+            const SizedBox(height: 16),
+            CustomTextField(
+              controller: price,
+              labelText: 'Selling price',
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator: (_) => null,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${_quantity(item.availableStock)} available',
+              style: KoshvioTheme.getTextTheme(
+                dialogContext,
+              ).bodyTextSmall?.copyWith(color: AppColors.textSecondary),
+            ),
+          ],
+        ),
       ),
     );
     quantity.dispose();
@@ -192,6 +199,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
         paidAmount: calculation.paidAmount,
         paymentMethod: _paymentMethod,
         customerName: _customer.text,
+        customerPhone: _customerPhone.text,
         note: _note.text,
       ),
     );
@@ -202,6 +210,8 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
         AppUtils.showSnackBar(context, MsgType.error, failure.message);
       },
       (sale) {
+        context.read<SalesBloc>().add(SaleCreatedApplied(sale));
+        sl<InventoryRefreshCubit>().productsChanged(widget.contextData.shopId);
         AppUtils.showSnackBar(
           context,
           MsgType.success,
@@ -215,6 +225,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
   @override
   Widget build(BuildContext context) {
     final calculation = _calculation;
+    final customers = _customerOptions(context.watch<SalesBloc>().state.sales);
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -321,6 +332,17 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                   ),
               ],
             ),
+          ),
+          const SizedBox(height: 12),
+          _CustomerDetailsCard(
+            nameController: _customer,
+            phoneController: _customerPhone,
+            noteController: _note,
+            customers: customers,
+            onCustomerSelected: (customer) {
+              _customer.text = customer.name;
+              _customerPhone.text = customer.phone ?? '';
+            },
           ),
           const SizedBox(height: 12),
           _CheckoutSection(
@@ -444,61 +466,200 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          _CheckoutSection(
-            title: 'Customer details',
-            icon: Icons.person_outline_rounded,
-            initiallyExpanded: false,
-            collapsible: true,
-            child: Column(
-              children: [
-                CustomTextField(
-                  controller: _customer,
-                  labelText: 'Customer name',
-                  isRequired: false,
-                  validator: (_) => null,
-                ),
-                const SizedBox(height: 14),
-                CustomTextField(
-                  controller: _note,
-                  labelText: 'Sale note',
-                  isRequired: false,
-                  validator: (_) => null,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
           _TotalsCard(calculation: calculation),
+        ],
+      ),
+    );
+  }
+
+  List<_CustomerOption> _customerOptions(List<SaleEntity> sales) {
+    final customers = <String, _CustomerOption>{};
+    for (final sale in sales) {
+      final name = sale.customerName?.trim();
+      if (name == null || name.isEmpty) continue;
+      final phone = sale.customerPhone?.trim();
+      final key = '${name.toLowerCase()}|${phone ?? ''}';
+      customers[key] = _CustomerOption(
+        name: name,
+        phone: phone == null || phone.isEmpty ? null : phone,
+      );
+    }
+    final values = customers.values.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return values;
+  }
+}
+
+class _CustomerOption {
+  const _CustomerOption({required this.name, this.phone});
+
+  final String name;
+  final String? phone;
+
+  String get display => phone == null ? name : '$name  •  $phone';
+}
+
+class _CustomerDetailsCard extends StatefulWidget {
+  const _CustomerDetailsCard({
+    required this.nameController,
+    required this.phoneController,
+    required this.noteController,
+    required this.customers,
+    required this.onCustomerSelected,
+  });
+
+  final TextEditingController nameController;
+  final TextEditingController phoneController;
+  final TextEditingController noteController;
+  final List<_CustomerOption> customers;
+  final ValueChanged<_CustomerOption> onCustomerSelected;
+
+  @override
+  State<_CustomerDetailsCard> createState() => _CustomerDetailsCardState();
+}
+
+class _CustomerDetailsCardState extends State<_CustomerDetailsCard> {
+  final _focusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CheckoutSection(
+      title: 'Customer details',
+      icon: Icons.person_outline_rounded,
+      trailing: widget.customers.isEmpty
+          ? null
+          : Text(
+              '${widget.customers.length} saved',
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+      child: Column(
+        children: [
+          RawAutocomplete<_CustomerOption>(
+            textEditingController: widget.nameController,
+            focusNode: _focusNode,
+            displayStringForOption: (option) => option.name,
+            optionsBuilder: (textValue) {
+              final query = textValue.text.trim().toLowerCase();
+              if (query.isEmpty) return widget.customers.take(6);
+              return widget.customers
+                  .where((customer) {
+                    final phone = customer.phone ?? '';
+                    return customer.name.toLowerCase().contains(query) ||
+                        phone.toLowerCase().contains(query);
+                  })
+                  .take(8);
+            },
+            onSelected: widget.onCustomerSelected,
+            fieldViewBuilder:
+                (context, controller, focusNode, onFieldSubmitted) {
+                  return TextFormField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    style: KoshvioTheme.getTextTheme(context).bodyTextLarge
+                        ?.copyWith(
+                          color: AppColors.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                        ),
+                    decoration: customTextFieldDecoration(
+                      context: context,
+                      labelText: 'Customer name',
+                      isRequired: false,
+                      hintText: widget.customers.isEmpty
+                          ? 'Walk-in or new customer'
+                          : 'Search existing or type new',
+                      icon: Icons.person_search_outlined,
+                    ),
+                  );
+                },
+            optionsViewBuilder: (context, onSelected, options) {
+              final list = options.toList();
+              return Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  elevation: 8,
+                  borderRadius: BorderRadius.circular(12),
+                  color: AppColors.card,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxHeight: 220,
+                      maxWidth: 360,
+                    ),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      shrinkWrap: true,
+                      itemCount: list.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: AppColors.border),
+                      itemBuilder: (context, index) {
+                        final customer = list[index];
+                        return ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.person_outline_rounded),
+                          title: Text(customer.name),
+                          subtitle: customer.phone == null
+                              ? null
+                              : Text(customer.phone!),
+                          onTap: () => onSelected(customer),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: widget.phoneController,
+            labelText: 'Phone number',
+            hintText: 'Optional',
+            icon: Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+            isRequired: false,
+            validator: (_) => null,
+          ),
+          const SizedBox(height: 14),
+          CustomTextField(
+            controller: widget.noteController,
+            labelText: 'Sale note',
+            hintText: 'Delivery, warranty, credit note, etc.',
+            icon: Icons.notes_rounded,
+            minLines: 2,
+            maxLines: 3,
+            isRequired: false,
+            validator: (_) => null,
+          ),
         ],
       ),
     );
   }
 }
 
-class _CheckoutSection extends StatefulWidget {
+class _CheckoutSection extends StatelessWidget {
   const _CheckoutSection({
     required this.title,
     required this.icon,
     required this.child,
     this.trailing,
-    this.collapsible = false,
-    this.initiallyExpanded = true,
   });
 
   final String title;
   final IconData icon;
   final Widget child;
   final Widget? trailing;
-  final bool collapsible;
-  final bool initiallyExpanded;
-
-  @override
-  State<_CheckoutSection> createState() => _CheckoutSectionState();
-}
-
-class _CheckoutSectionState extends State<_CheckoutSection> {
-  late bool _expanded = widget.initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -511,53 +672,28 @@ class _CheckoutSectionState extends State<_CheckoutSection> {
       ),
       child: Column(
         children: [
-          InkWell(
-            onTap: widget.collapsible
-                ? () => setState(() => _expanded = !_expanded)
-                : null,
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    widget.icon,
-                    size: 18,
-                    color: AppColors.primaryDark,
-                  ),
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                child: Icon(icon, size: 18, color: AppColors.primaryDark),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                if (widget.trailing != null) widget.trailing!,
-                if (widget.collapsible)
-                  Icon(
-                    _expanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    color: AppColors.textSecondary,
-                  ),
-              ],
-            ),
+              ),
+              ?trailing,
+            ],
           ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            child: !_expanded
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: widget.child,
-                  ),
-          ),
+          Padding(padding: const EdgeInsets.only(top: 14), child: child),
         ],
       ),
     );

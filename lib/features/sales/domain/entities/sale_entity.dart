@@ -62,6 +62,7 @@ class SaleEntity extends Equatable {
     required this.paymentStatus,
     required this.status,
     this.customerName,
+    this.customerPhone,
     this.note,
     required this.createdBy,
     required this.createdAt,
@@ -86,6 +87,7 @@ class SaleEntity extends Equatable {
   final String paymentStatus;
   final String status;
   final String? customerName;
+  final String? customerPhone;
   final String? note;
   final String createdBy;
   final DateTime createdAt;
@@ -94,6 +96,40 @@ class SaleEntity extends Equatable {
   bool get isVoided => status == 'voided';
   double get quantitySold =>
       items.fold(0, (total, item) => total + item.quantity);
+
+  SaleEntity copyWith({
+    double? paidAmount,
+    double? balanceDue,
+    String? paymentStatus,
+    String? status,
+    DateTime? voidedAt,
+  }) {
+    return SaleEntity(
+      id: id,
+      saleNumber: saleNumber,
+      businessId: businessId,
+      shopId: shopId,
+      items: items,
+      subtotal: subtotal,
+      discount: discount,
+      netSales: netSales,
+      tax: tax,
+      totalAmount: totalAmount,
+      costOfGoodsSold: costOfGoodsSold,
+      grossProfit: grossProfit,
+      paidAmount: paidAmount ?? this.paidAmount,
+      balanceDue: balanceDue ?? this.balanceDue,
+      paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      status: status ?? this.status,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      note: note,
+      createdBy: createdBy,
+      createdAt: createdAt,
+      voidedAt: voidedAt ?? this.voidedAt,
+    );
+  }
 
   @override
   List<Object?> get props => [
@@ -104,6 +140,9 @@ class SaleEntity extends Equatable {
     grossProfit,
     paidAmount,
     balanceDue,
+    customerName,
+    customerPhone,
+    note,
     createdAt,
   ];
 }
@@ -156,6 +195,7 @@ class CreateSaleRequest {
     required this.paidAmount,
     required this.paymentMethod,
     this.customerName,
+    this.customerPhone,
     this.note,
   });
 
@@ -167,5 +207,6 @@ class CreateSaleRequest {
   final double paidAmount;
   final String paymentMethod;
   final String? customerName;
+  final String? customerPhone;
   final String? note;
 }

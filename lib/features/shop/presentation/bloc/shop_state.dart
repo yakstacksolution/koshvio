@@ -10,6 +10,7 @@ enum ShopStatus {
   loaded,
   created,
   updated,
+  selectionBlocked,
   failure,
 }
 
@@ -30,9 +31,12 @@ class ShopState extends Equatable {
   ShopEntity? get activeShop {
     if (shops.isEmpty) return null;
     for (final shop in shops) {
-      if (shop.id == activeShopId) return shop;
+      if (shop.id == activeShopId && shop.isActive) return shop;
     }
-    return shops.first;
+    for (final shop in shops) {
+      if (shop.isActive) return shop;
+    }
+    return null;
   }
 
   bool get hasShops => shops.isNotEmpty;
@@ -42,11 +46,12 @@ class ShopState extends Equatable {
     List<ShopEntity>? shops,
     String? activeShopId,
     String? errorMessage,
+    bool clearActiveShop = false,
   }) {
     return ShopState(
       status: status ?? this.status,
       shops: shops ?? this.shops,
-      activeShopId: activeShopId ?? this.activeShopId,
+      activeShopId: clearActiveShop ? null : activeShopId ?? this.activeShopId,
       errorMessage: errorMessage,
     );
   }

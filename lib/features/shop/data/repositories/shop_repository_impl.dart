@@ -4,6 +4,7 @@ import '../../../../core/errors/failures.dart';
 import '../../domain/entities/shop_entity.dart';
 import '../../domain/repositories/shop_repository.dart';
 import '../datasources/shop_remote_data_source.dart';
+import '../../../admin/domain/entities/subscription_plan.dart';
 
 class ShopRepositoryImpl implements ShopRepository {
   final ShopRemoteDataSource remoteDataSource;
@@ -16,8 +17,11 @@ class ShopRepositoryImpl implements ShopRepository {
     required String category,
     required String shopType,
     required String address,
+    String phone = '',
     required String registrationNumber,
     String? logoUrl,
+    required String registrationProofPath,
+    required SubscriptionPlan plan,
   }) async {
     try {
       final shop = await remoteDataSource.createShop(
@@ -25,10 +29,53 @@ class ShopRepositoryImpl implements ShopRepository {
         category: category,
         shopType: shopType,
         address: address,
+        phone: phone,
         registrationNumber: registrationNumber,
         logoUrl: logoUrl,
+        registrationProofPath: registrationProofPath,
+        plan: plan,
       );
       return Right(shop);
+    } catch (e) {
+      final message = e.toString().replaceFirst('Exception: ', '');
+      return Left(ServerFailure(message));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<SubscriptionPlan>>> getRegistrationPlans() async {
+    try {
+      return Right(await remoteDataSource.getRegistrationPlans());
+    } catch (e) {
+      final message = e.toString().replaceFirst('Exception: ', '');
+      return Left(ServerFailure(message));
+    }
+  }
+
+  @override
+  Future<Either<Failure, ShopRegistrationConfig>>
+  getRegistrationConfig() async {
+    try {
+      return Right(await remoteDataSource.getRegistrationConfig());
+    } catch (e) {
+      final message = e.toString().replaceFirst('Exception: ', '');
+      return Left(ServerFailure(message));
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> submitSubscriptionRenewal({
+    required ShopEntity shop,
+    required String proofPath,
+    required SubscriptionPlan plan,
+  }) async {
+    try {
+      await remoteDataSource.submitSubscriptionRenewal(
+        shop: shop,
+        proofPath: proofPath,
+        plan: plan,
+      );
+      return const Right(null);
     } catch (e) {
       final message = e.toString().replaceFirst('Exception: ', '');
       return Left(ServerFailure(message));

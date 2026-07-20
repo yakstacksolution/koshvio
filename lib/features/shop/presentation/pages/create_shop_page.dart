@@ -12,6 +12,7 @@ import '../../domain/entities/shop_entity.dart';
 import '../bloc/shop_bloc.dart';
 import '../bloc/shop_event.dart';
 import '../bloc/shop_state.dart';
+import 'shop_subscription_plan_page.dart';
 
 class CreateShopPage extends StatefulWidget {
   const CreateShopPage({super.key, this.shop});
@@ -31,6 +32,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
       TextEditingController();
   final TextEditingController _shopTypeController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _registrationController = TextEditingController();
   String? _logoUrl;
 
@@ -56,6 +58,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
 
     _nameController.text = shop.name;
     _addressController.text = shop.address;
+    _phoneController.text = shop.phone;
     _registrationController.text = shop.registrationNumber;
     _logoUrl = shop.logoUrl;
 
@@ -97,11 +100,12 @@ class _CreateShopPageState extends State<CreateShopPage> {
     _customCategoryController.dispose();
     _shopTypeController.dispose();
     _addressController.dispose();
+    _phoneController.dispose();
     _registrationController.dispose();
     super.dispose();
   }
 
-  void _submitForm() {
+  Future<void> _submitForm() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final category = _categoryController.text.trim() == 'Other'
@@ -116,21 +120,26 @@ class _CreateShopPageState extends State<CreateShopPage> {
           category: category,
           shopType: _shopTypeController.text.trim(),
           address: _addressController.text.trim(),
+          phone: _phoneController.text.trim(),
           registrationNumber: _registrationController.text.trim(),
           logoUrl: _logoUrl,
         ),
       );
     } else {
-      context.read<ShopBloc>().add(
-        CreateShopRequested(
-          name: _nameController.text.trim(),
-          category: category,
-          shopType: _shopTypeController.text.trim(),
-          address: _addressController.text.trim(),
-          registrationNumber: _registrationController.text.trim(),
-          logoUrl: _logoUrl,
+      final shop = await Navigator.of(context).push<ShopEntity>(
+        MaterialPageRoute(
+          builder: (_) => ShopSubscriptionPlanPage(
+            name: _nameController.text.trim(),
+            category: category,
+            shopType: _shopTypeController.text.trim(),
+            address: _addressController.text.trim(),
+            phone: _phoneController.text.trim(),
+            registrationNumber: _registrationController.text.trim(),
+            logoUrl: _logoUrl,
+          ),
         ),
       );
+      if (shop != null && mounted) Navigator.of(context).pop(shop);
     }
   }
 
@@ -140,17 +149,14 @@ class _CreateShopPageState extends State<CreateShopPage> {
 
     return BlocListener<ShopBloc, ShopState>(
       listener: (context, state) {
-        if (state.status == ShopStatus.created ||
-            state.status == ShopStatus.updated) {
+        if (state.status == ShopStatus.updated) {
           AppUtils.showSnackBar(
             context,
             MsgType.success,
-            state.status == ShopStatus.updated
-                ? 'Shop updated successfully'
-                : 'Shop created successfully',
+            'Shop updated successfully',
           );
           Navigator.of(context).pop(state.shops.first);
-        } else if (state.status == ShopStatus.failure) {
+        } else if (_isEditing && state.status == ShopStatus.failure) {
           AppUtils.showSnackBar(
             context,
             MsgType.error,
@@ -292,6 +298,23 @@ class _CreateShopPageState extends State<CreateShopPage> {
                   ),
                   const SizedBox(height: 16),
                   CustomTextField(
+                    controller: _phoneController,
+                    labelText: 'Phone number',
+                    hintText: 'Enter shop phone number',
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.next,
+                    validator: (value) {
+                      final phone = value?.trim() ?? '';
+                      if (phone.isEmpty) return 'Phone number is required';
+                      if (!RegExp(r'^\+?[0-9\s-]{7,20}$').hasMatch(phone)) {
+                        return 'Enter a valid phone number';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  CustomTextField(
                     controller: _registrationController,
                     labelText: 'Registration number',
                     hintText: 'Enter registration number',
@@ -308,10 +331,10 @@ class _CreateShopPageState extends State<CreateShopPage> {
                   BlocBuilder<ShopBloc, ShopState>(
                     builder: (context, state) {
                       return CustomButton(
-                        text: _isEditing ? 'Save Changes' : 'Create Shop',
+                        text: _isEditing ? 'Save Changes' : 'Continue',
                         icon: _isEditing
                             ? Icons.save_outlined
-                            : Icons.check_circle_outline,
+                            : Icons.arrow_forward_rounded,
                         onPressed: _submitForm,
                         isLoading:
                             state.status == ShopStatus.creating ||

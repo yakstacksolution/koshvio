@@ -109,13 +109,18 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     ArchiveProductRequested e,
     Emitter<ProductState> emit,
   ) async {
+    emit(state.copyWith(status: ProductStatus.saving));
     final result = await repository.archiveProduct(e.productId);
     await result.fold(
       (f) async => emit(
         state.copyWith(status: ProductStatus.failure, errorMessage: f.message),
       ),
       (_) async {
-        if (state.filter != null) await _fetch(state.filter!, emit);
+        if (state.filter != null) {
+          await _fetch(state.filter!, emit);
+        } else {
+          emit(state.copyWith(status: ProductStatus.saved));
+        }
       },
     );
   }

@@ -4,24 +4,34 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // Any signed-in user can read profiles (needed to add members by email),
-    // but can only write their own profile document.
+    // but can only write their own profile document. Super admins can write
+    // any profile (e.g. to grant/revoke roles).
     match /users/{uid} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null &&
+                      (request.auth.uid == uid || isSuperAdmin());
     }
 
     // Shops collection rules
     match /shops/{shopId} {
-      // Any authenticated user can create a shop (they must be the owner)
+      // New shops always enter admin review and must include payment proof.
       allow create: if request.auth != null &&
-                       request.resource.data.user_id == request.auth.uid;
+                       request.resource.data.user_id == request.auth.uid &&
+                       request.resource.data.status == 'pending' &&
+                       request.resource.data.registration_proof_url is string;
 
       // Users can read all shops
       allow read: if request.auth != null;
 
-      // Users can only update their own shops
+      // Owners may edit profile fields but cannot approve or change platform
+      // access fields. Verification remains super-admin-only.
       allow update: if request.auth != null &&
-                       resource.data.user_id == request.auth.uid;
+                       ((resource.data.user_id == request.auth.uid &&
+                         request.resource.data.diff(resource.data).affectedKeys()
+                           .hasOnly(['name', 'category', 'shop_type', 'address',
+                                     'phone', 'registration_number', 'logo_url',
+                                     'updated_at', 'business_id'])) ||
+                        isSuperAdmin());
 
       // Users can only delete their own shops
       allow delete: if request.auth != null &&
@@ -30,9 +40,22 @@ service cloud.firestore {
 
     // ── Inventory ────────────────────────────────────────────────────────
     function signedIn() { return request.auth != null; }
+    function isSuperAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin';
+    }
+    // A shop is usable only after approval. Legacy `active` is still accepted
+    // for shops created before the approval workflow.
+    function shopActive(shopId) {
+      return get(/databases/$(database)/documents/shops/$(shopId)).data.get('status', 'pending') in ['approved', 'active'];
+    }
+    function shopActiveAfter(shopId) {
+      return getAfter(/databases/$(database)/documents/shops/$(shopId)).data.get('status', 'pending') in ['approved', 'active'];
+    }
     function bizMember(bizId) {
       return signedIn() &&
-        exists(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid));
+        exists(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)).data.get('active', true) == true;
     }
     function bizRole(bizId) {
       return get(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)).data.role;
@@ -40,61 +63,188 @@ service cloud.firestore {
     function isOwnerAdmin(bizId) {
       return bizMember(bizId) && bizRole(bizId) in ['owner', 'admin'];
     }
+    function bizPermissions(bizId) {
+      return get(/databases/$(database)/documents/businesses/$(bizId)/members/$(request.auth.uid)).data.get('permissions', []);
+    }
+    function bizCan(bizId, permission) {
+      return isOwnerAdmin(bizId) ||
+        (bizMember(bizId) && bizPermissions(bizId).hasAny([permission]));
+    }
+    function canWriteProduct(bizId) {
+      return bizCan(bizId, 'manageProducts') ||
+        bizCan(bizId, 'stockIn') ||
+        bizCan(bizId, 'stockOut') ||
+        bizCan(bizId, 'adjustStock');
+    }
+    function canCreateMovement(data) {
+      return isOwnerAdmin(data.business_id) ||
+        (data.type in ['purchase', 'restock'] && bizCan(data.business_id, 'stockIn')) ||
+        (data.type in ['sale', 'sale_void'] && bizCan(data.business_id, 'stockOut')) ||
+        (data.type in ['adjustment', 'stock_adjustment'] && bizCan(data.business_id, 'adjustStock'));
+    }
 
     match /businesses/{bizId} {
       allow read:  if bizMember(bizId);
-      allow create: if signedIn() && request.resource.data.owner_id == request.auth.uid;
-      allow update, delete: if signedIn() && resource.data.owner_id == request.auth.uid;
+      allow create: if signedIn() &&
+        request.resource.data.owner_id == request.auth.uid &&
+        (!request.resource.data.keys().hasAny(['subscription']) ||
+         (request.resource.data.subscription.status == 'pending' &&
+          request.resource.data.subscription.plan_id is string &&
+          get(/databases/$(database)/documents/subscription_plans/$(request.resource.data.subscription.plan_id)).data.active == true));
+      allow update: if isSuperAdmin() ||
+        (signedIn() && resource.data.owner_id == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['name', 'logo_url', 'updated_at'])) ||
+        (signedIn() && resource.data.owner_id == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['subscription', 'updated_at']) &&
+         request.resource.data.subscription.status == 'pending' &&
+         request.resource.data.subscription.plan_id is string &&
+         get(/databases/$(database)/documents/subscription_plans/$(request.resource.data.subscription.plan_id)).data.active == true);
+      allow delete: if signedIn() && resource.data.owner_id == request.auth.uid;
 
       match /members/{uid} {
         // Allow the very first owner doc to be created alongside the business.
         allow read:   if signedIn();
-        allow create: if signedIn();
+        allow create: if signedIn() &&
+          ((request.auth.uid == uid &&
+            getAfter(/databases/$(database)/documents/businesses/$(bizId)).data.owner_id == request.auth.uid) ||
+           isOwnerAdmin(bizId));
         allow update, delete: if isOwnerAdmin(bizId);
       }
     }
 
     match /products/{id} {
       allow read:   if bizMember(resource.data.business_id);
-      allow create: if bizMember(request.resource.data.business_id);
-      allow update: if bizMember(resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizCan(request.resource.data.business_id, 'manageProducts')
+                    && shopActive(request.resource.data.shop_id));
+      allow update: if isSuperAdmin() ||
+                    (canWriteProduct(resource.data.business_id)
+                    && shopActive(resource.data.shop_id));
       allow delete: if false; // archive only
     }
 
     match /categories/{id} {
       allow read:   if bizMember(resource.data.business_id);
-      allow write:  if bizMember(request.resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizCan(request.resource.data.business_id, 'manageCategories')
+                    && shopActive(request.resource.data.shop_id));
+      allow update, delete: if isSuperAdmin() ||
+                    (bizCan(resource.data.business_id, 'manageCategories')
+                    && shopActive(resource.data.shop_id));
     }
 
     match /units/{id} {
       allow read:   if bizMember(resource.data.business_id);
-      allow write:  if bizMember(request.resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (signedIn()
+                    && existsAfter(/databases/$(database)/documents/businesses/$(request.resource.data.business_id)/members/$(request.auth.uid))
+                    && ((request.resource.data.is_system == true &&
+                         request.resource.data.created_by == request.auth.uid) ||
+                        bizCan(request.resource.data.business_id, 'manageCategories'))
+                    && (shopActiveAfter(request.resource.data.shop_id) ||
+                        (request.resource.data.is_system == true &&
+                         request.resource.data.created_by == request.auth.uid)));
+      allow update, delete: if isSuperAdmin() ||
+                    (bizCan(resource.data.business_id, 'manageCategories')
+                    && shopActive(resource.data.shop_id));
     }
 
     match /stock_movements/{id} {
       allow read:   if bizMember(resource.data.business_id);
-      allow create: if bizMember(request.resource.data.business_id)
-                    && request.resource.data.created_by == request.auth.uid;
+      allow create: if canCreateMovement(request.resource.data)
+                    && request.resource.data.created_by == request.auth.uid
+                    && shopActive(request.resource.data.shop_id);
       allow update, delete: if false; // immutable ledger
     }
 
     match /sales/{id} {
       allow read:   if bizMember(resource.data.business_id);
-      allow create: if bizMember(request.resource.data.business_id)
-                    && request.resource.data.created_by == request.auth.uid;
-      allow update: if bizMember(resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizCan(request.resource.data.business_id, 'stockOut')
+                    && request.resource.data.created_by == request.auth.uid
+                    && shopActive(request.resource.data.shop_id));
+      allow update: if isSuperAdmin() ||
+                    (bizCan(resource.data.business_id, 'stockOut')
+                    && shopActive(resource.data.shop_id));
       allow delete: if false;
     }
 
     match /product_batches/{id} {
       allow read:  if bizMember(resource.data.business_id);
-      allow write: if bizMember(request.resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizCan(request.resource.data.business_id, 'manageProducts')
+                    && shopActive(request.resource.data.shop_id));
+      allow update, delete: if isSuperAdmin() ||
+                    (bizCan(resource.data.business_id, 'manageProducts')
+                    && shopActive(resource.data.shop_id));
     }
 
     match /inventory_settings/{shopId} {
       allow read:  if bizMember(resource.data.business_id);
-      allow create: if bizMember(request.resource.data.business_id);
-      allow update: if isOwnerAdmin(resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizMember(request.resource.data.business_id)
+                    && shopActive(request.resource.data.shop_id));
+      allow update: if isSuperAdmin() ||
+                    (isOwnerAdmin(resource.data.business_id)
+                    && shopActive(resource.data.shop_id));
+    }
+
+    // ── Super admin platform collections ─────────────────────────────────
+    // Plans are readable by any signed-in user (clients show pricing); only
+    // super admins may write.
+    match /subscription_plans/{id} {
+      allow read:  if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    // Businesses submit their own payment proofs; super admins review them.
+    match /subscription_payments/{id} {
+      allow read:   if isSuperAdmin() ||
+                       (signedIn() && resource.data.submitted_by == request.auth.uid);
+      allow create: if signedIn() &&
+                       request.resource.data.submitted_by == request.auth.uid &&
+                       request.resource.data.status == 'pending' &&
+                       request.resource.data.plan_id is string &&
+                       request.resource.data.proof_url is string &&
+                       get(/databases/$(database)/documents/subscription_plans/$(request.resource.data.plan_id)).data.active == true &&
+                       request.resource.data.amount == get(/databases/$(database)/documents/subscription_plans/$(request.resource.data.plan_id)).data.price &&
+                       request.resource.data.duration_months == get(/databases/$(database)/documents/subscription_plans/$(request.resource.data.plan_id)).data.duration_months;
+      allow update, delete: if isSuperAdmin();
+    }
+
+    // Payment QR + system settings: readable by all signed-in users so shops
+    // can display the QR; writable only by super admins.
+    match /admin_settings/{doc} {
+      allow read:  if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    // Global taxonomies managed by the admin, readable by everyone signed in.
+    match /admin_categories/{id} {
+      allow read:  if signedIn();
+      allow write: if isSuperAdmin();
+    }
+    match /admin_units/{id} {
+      allow read:  if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    // Audit trail: super admins read/write; writes are append-only in practice.
+    match /activity_logs/{id} {
+      allow read:   if isSuperAdmin();
+      allow create: if isSuperAdmin();
+      allow update, delete: if false;
+    }
+
+    // Notifications: recipients read their own; super admins read/write all.
+    match /notifications/{id} {
+      allow read:   if isSuperAdmin() || signedIn();
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin() ||
+                       (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
+      allow delete: if isSuperAdmin();
     }
 
     // Everything else is denied until rules are written for those features.

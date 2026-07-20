@@ -11,6 +11,7 @@ class UserModel extends UserEntity {
     super.gender,
     super.address,
     super.userType,
+    super.role,
   });
 
   factory UserModel.fromFirebaseUser(fb.User user) {
@@ -37,6 +38,7 @@ class UserModel extends UserEntity {
       gender: doc?['gender'] as String?,
       address: doc?['address'] as String?,
       userType: doc?['userType'] as String?,
+      role: doc?['role'] as String? ?? 'user',
     );
   }
 

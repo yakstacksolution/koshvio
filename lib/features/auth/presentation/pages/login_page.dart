@@ -9,6 +9,7 @@ import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 import '../widgets/auth_header.dart';
+import '../../../admin/presentation/pages/admin_shell.dart';
 import '../../../dashboard/presentation/pages/dashboard_page.dart';
 import 'signup_page.dart';
 
@@ -68,7 +69,11 @@ class _LoginPageState extends State<LoginPage> {
               'Signed in successfully. Welcome back!',
             );
             Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => const DashboardPage()),
+              MaterialPageRoute(
+                builder: (_) => state.user.isSuperAdmin
+                    ? const AdminShell()
+                    : const DashboardPage(),
+              ),
               (_) => false,
             );
           } else if (state is PasswordResetSent) {

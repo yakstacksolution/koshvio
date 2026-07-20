@@ -2,6 +2,7 @@ import 'package:dartz/dartz.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../entities/shop_entity.dart';
+import '../../../admin/domain/entities/subscription_plan.dart';
 
 abstract class ShopRepository {
   Future<Either<Failure, ShopEntity>> createShop({
@@ -9,8 +10,19 @@ abstract class ShopRepository {
     required String category,
     required String shopType,
     required String address,
+    String phone = '',
     required String registrationNumber,
     String? logoUrl,
+    required String registrationProofPath,
+    required SubscriptionPlan plan,
+  });
+
+  Future<Either<Failure, ShopRegistrationConfig>> getRegistrationConfig();
+  Future<Either<Failure, List<SubscriptionPlan>>> getRegistrationPlans();
+  Future<Either<Failure, void>> submitSubscriptionRenewal({
+    required ShopEntity shop,
+    required String proofPath,
+    required SubscriptionPlan plan,
   });
 
   Future<Either<Failure, List<ShopEntity>>> getUserShops();

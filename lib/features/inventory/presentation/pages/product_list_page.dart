@@ -5,7 +5,10 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../injection_container.dart';
+import '../../../members/domain/entities/member_entity.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../domain/entities/product_entity.dart';
+import '../bloc/inventory_refresh_cubit.dart';
 import '../bloc/product/product_bloc.dart';
 import '../bloc/product/product_event.dart';
 import '../bloc/product/product_state.dart';
@@ -42,6 +45,9 @@ class _ProductListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activeShop = context.watch<ShopBloc>().state.activeShop;
+    final canManageProducts =
+        activeShop?.can(MemberPermission.manageProducts) ?? true;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -50,97 +56,101 @@ class _ProductListView extends StatelessWidget {
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openAdd(context),
-        backgroundColor: AppColors.primary,
-        icon: const Icon(Icons.add),
-        label: const Text('Add product'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TextField(
-              onChanged: (v) =>
-                  context.read<ProductBloc>().add(SearchProductsChanged(v)),
-              decoration: InputDecoration(
-                hintText: 'Search by name, SKU or barcode',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: AppColors.card,
-                contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
+      floatingActionButton: canManageProducts
+          ? FloatingActionButton.extended(
+              onPressed: () => _openAdd(context),
+              backgroundColor: AppColors.primary,
+              icon: const Icon(Icons.add),
+              label: const Text('Add product'),
+            )
+          : null,
+      body: BlocListener<InventoryRefreshCubit, InventoryRefreshState>(
+        bloc: sl<InventoryRefreshCubit>(),
+        listener: (context, refresh) {
+          final bloc = context.read<ProductBloc>();
+          final filter = bloc.state.filter;
+          if (filter != null && filter.shopId == refresh.shopId) {
+            bloc.add(LoadProductsRequested(filter));
+          }
+        },
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: TextField(
+                onChanged: (v) =>
+                    context.read<ProductBloc>().add(SearchProductsChanged(v)),
+                decoration: InputDecoration(
+                  hintText: 'Search by name, SKU or barcode',
+                  prefixIcon: const Icon(Icons.search),
+                  filled: true,
+                  fillColor: AppColors.card,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
                 ),
               ),
             ),
-          ),
-          _StockFilterBar(),
-          Expanded(
-            child: BlocConsumer<ProductBloc, ProductState>(
-              listener: (context, state) {
-                if (state.status == ProductStatus.failure) {
-                  AppUtils.showSnackBar(
-                    context,
-                    MsgType.error,
-                    state.errorMessage ?? 'Error',
-                  );
-                }
-              },
-              builder: (context, state) {
-                if (state.status == ProductStatus.loading &&
-                    state.products.isEmpty) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (state.products.isEmpty) {
-                  return Center(
-                    child: Text(
-                      'No products found.',
-                      style: KoshvioTheme.getTextTheme(context).bodyTextMedium
-                          ?.copyWith(color: AppColors.textSecondary),
+            _StockFilterBar(),
+            Expanded(
+              child: BlocConsumer<ProductBloc, ProductState>(
+                listener: (context, state) {
+                  if (state.status == ProductStatus.failure) {
+                    AppUtils.showSnackBar(
+                      context,
+                      MsgType.error,
+                      state.errorMessage ?? 'Error',
+                    );
+                  }
+                },
+                builder: (context, state) {
+                  if (state.status == ProductStatus.loading &&
+                      state.products.isEmpty) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (state.products.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'No products found.',
+                        style: KoshvioTheme.getTextTheme(context).bodyTextMedium
+                            ?.copyWith(color: AppColors.textSecondary),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 90),
+                    itemCount: state.products.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) => _ProductCard(
+                      product: state.products[i],
+                      onTap: () => _openDetail(context, state.products[i]),
                     ),
                   );
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 90),
-                  itemCount: state.products.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) => _ProductCard(
-                    product: state.products[i],
-                    onTap: () => _openDetail(context, state.products[i]),
-                  ),
-                );
-              },
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _openAdd(BuildContext context) async {
-    final bloc = context.read<ProductBloc>();
-    final changed = await Navigator.of(
+    await Navigator.of(
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => const AddEditProductPage()));
-    if (changed == true && bloc.state.filter != null) {
-      bloc.add(LoadProductsRequested(bloc.state.filter!));
-    }
   }
 
   Future<void> _openDetail(BuildContext context, ProductEntity product) async {
-    final bloc = context.read<ProductBloc>();
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ProductDetailPage(product: product)),
     );
-    if (bloc.state.filter != null) {
-      bloc.add(LoadProductsRequested(bloc.state.filter!));
-    }
   }
 }
 

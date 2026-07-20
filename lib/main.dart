@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/theme/koshvio_theme.dart';
+import 'core/theme/theme_cubit.dart';
 import 'firebase_options.dart';
+import 'features/admin/presentation/pages/admin_shell.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/auth/presentation/bloc/auth_event.dart';
 import 'features/auth/presentation/bloc/auth_state.dart';
@@ -34,12 +36,19 @@ class MyApp extends StatelessWidget {
       providers: [
         BlocProvider(create: (_) => sl<AuthBloc>()..add(AuthCheckRequested())),
         BlocProvider.value(value: sl<ShopBloc>()),
+        BlocProvider.value(value: sl<ThemeCubit>()),
       ],
-      child: MaterialApp(
-        title: 'Koshvio',
-        debugShowCheckedModeBanner: false,
-        theme: KoshvioTheme.setTheme(context),
-        home: const SplashScreen(),
+      child: BlocBuilder<ThemeCubit, ThemeMode>(
+        builder: (context, themeMode) {
+          return MaterialApp(
+            title: 'Koshvio',
+            debugShowCheckedModeBanner: false,
+            theme: KoshvioTheme.setTheme(context),
+            darkTheme: KoshvioTheme.setDarkTheme(context),
+            themeMode: themeMode,
+            home: const SplashScreen(),
+          );
+        },
       ),
     );
   }
@@ -117,7 +126,8 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted || _navigated || !_minSplashElapsed) return;
 
     final Widget? destination = switch (state) {
-      Authenticated() => const DashboardPage(),
+      Authenticated(:final user) =>
+        user.isSuperAdmin ? const AdminShell() : const DashboardPage(),
       Unauthenticated() || AuthError() => const LoginPage(),
       _ => null, // still checking — wait for the next state
     };
