@@ -29,7 +29,6 @@ class _MemberEditorSheetState extends State<MemberEditorSheet> {
     text: widget.member?.email ?? '',
   );
 
-  // Only owner/admin/staff are assignable; owner is reserved for the creator.
   static const _assignableRoles = [MemberRole.admin, MemberRole.staff];
 
   late MemberRole _role = widget.member?.role ?? MemberRole.staff;
@@ -235,8 +234,7 @@ class _MemberEditorSheetState extends State<MemberEditorSheet> {
                       text: 'Remove member',
                       onPressed: _remove,
                       isOutlined: true,
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: AppColors.danger,
+                      backgroundColor: AppColors.danger,
                       borderColor: AppColors.danger,
                       minHeight: 50,
                     ),
