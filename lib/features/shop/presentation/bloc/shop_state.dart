@@ -30,13 +30,18 @@ class ShopState extends Equatable {
   /// The shop currently selected to drive app data.
   ShopEntity? get activeShop {
     if (shops.isEmpty) return null;
+    ShopEntity? selectedShop;
     for (final shop in shops) {
-      if (shop.id == activeShopId && shop.isActive) return shop;
+      if (shop.id == activeShopId) {
+        selectedShop = shop;
+        if (shop.isActive) return shop;
+        break;
+      }
     }
     for (final shop in shops) {
       if (shop.isActive) return shop;
     }
-    return null;
+    return selectedShop ?? shops.first;
   }
 
   bool get hasShops => shops.isNotEmpty;

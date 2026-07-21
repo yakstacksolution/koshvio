@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'core/services/fcm_service.dart';
 import 'core/theme/koshvio_theme.dart';
 import 'core/theme/theme_cubit.dart';
 import 'firebase_options.dart';
@@ -22,7 +24,11 @@ import 'injection_container.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  FirebaseMessaging.onBackgroundMessage(fcmBackgroundHandler);
   setupDependencies();
+  // Set up channels/permissions/foreground display early; token registration
+  // happens on login in _AuthShopSync.
+  await sl<FcmService>().init();
   runApp(const MyApp());
 }
 
@@ -90,9 +96,16 @@ class _AuthShopSyncState extends State<_AuthShopSync> {
           if (!state.user.isSuperAdmin) {
             shopBloc.add(const LoadUserShopsRequested());
           }
+          // Register this device for push notifications under the signed-in user.
+          sl<FcmService>().registerTokenForUser(state.user.uid);
           return;
         }
+        // Logout / auth error: drop this device's token so pushes stop here.
+        final previousUserId = _loadedUserId;
         _loadedUserId = null;
+        if (previousUserId != null) {
+          sl<FcmService>().removeTokenForCurrentDevice(previousUserId);
+        }
         shopBloc.add(const ShopsReset());
       },
       child: widget.child,

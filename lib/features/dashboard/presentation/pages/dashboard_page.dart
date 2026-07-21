@@ -113,7 +113,6 @@ class _DashboardPageState extends State<DashboardPage>
         }
       },
       child: BlocBuilder<ShopBloc, ShopState>(
-        buildWhen: (prev, curr) => prev.activeShop != curr.activeShop,
         builder: (context, shopState) {
           final activeShop = shopState.activeShop;
           if (activeShop != null && !activeShop.canUseBusinessFeatures) {

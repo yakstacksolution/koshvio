@@ -8,6 +8,7 @@
 
 #include <file_selector_linux/file_selector_plugin.h>
 #include <printing/printing_plugin.h>
+#include <unique_device_identifier/unique_device_identifier_plugin.h>
 
 void fl_register_plugins(FlPluginRegistry* registry) {
   g_autoptr(FlPluginRegistrar) file_selector_linux_registrar =
@@ -16,4 +17,7 @@ void fl_register_plugins(FlPluginRegistry* registry) {
   g_autoptr(FlPluginRegistrar) printing_registrar =
       fl_plugin_registry_get_registrar_for_plugin(registry, "PrintingPlugin");
   printing_plugin_register_with_registrar(printing_registrar);
+  g_autoptr(FlPluginRegistrar) unique_device_identifier_registrar =
+      fl_plugin_registry_get_registrar_for_plugin(registry, "UniqueDeviceIdentifierPlugin");
+  unique_device_identifier_plugin_register_with_registrar(unique_device_identifier_registrar);
 }

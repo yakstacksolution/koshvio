@@ -54,6 +54,9 @@ dependencies:
   printing: ^5.14.3
   shared_preferences: ^2.3.2
   csv: ^6.0.0
+  flutter_local_notifications: ^18.0.1
+  unique_device_identifier: ^2.0.4
+  device_info_plus: ^11.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

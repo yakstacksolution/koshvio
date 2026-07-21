@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -14,14 +16,60 @@ import '../pages/shop_subscription_plan_page.dart';
 /// Shown when the active shop has been blocked or suspended by the platform
 /// admin. All business features are gated behind this screen and data sync is
 /// paused until the shop is reactivated.
-class ShopAccessLockedView extends StatelessWidget {
+class ShopAccessLockedView extends StatefulWidget {
   const ShopAccessLockedView({super.key, required this.shop});
 
   final ShopEntity shop;
 
   @override
+  State<ShopAccessLockedView> createState() => _ShopAccessLockedViewState();
+}
+
+class _ShopAccessLockedViewState extends State<ShopAccessLockedView> {
+  Timer? _statusTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleStatusRefresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant ShopAccessLockedView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shop.id != widget.shop.id ||
+        oldWidget.shop.status != widget.shop.status ||
+        oldWidget.shop.subscription.status != widget.shop.subscription.status) {
+      _scheduleStatusRefresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _statusTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleStatusRefresh() {
+    _statusTimer?.cancel();
+    final subscriptionStatus = widget.shop.subscription.effectiveStatus(
+      DateTime.now(),
+    );
+    final shouldPoll =
+        widget.shop.status == 'pending' ||
+        (widget.shop.isActive &&
+            subscriptionStatus == SubscriptionStatus.pending);
+    if (!shouldPoll) return;
+    _statusTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      context.read<ShopBloc>().add(const LoadUserShopsRequested());
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
+    final shop = widget.shop;
     final subscriptionStatus = shop.subscription.effectiveStatus(
       DateTime.now(),
     );

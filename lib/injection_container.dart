@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:get_it/get_it.dart';
 import 'core/services/cloudinary_service.dart';
+import 'core/services/fcm_service.dart';
 import 'features/auth/data/datasources/auth_remote_data_source.dart';
 import 'features/auth/data/repositories/auth_repository_impl.dart';
 import 'features/auth/domain/repositories/auth_repository.dart';
@@ -62,6 +64,9 @@ void setupDependencies() {
 
   // Services
   sl.registerLazySingleton(() => CloudinaryService());
+  sl.registerLazySingleton(
+    () => FcmService(firestore: sl(), messaging: FirebaseMessaging.instance),
+  );
 
   // Data sources
   sl.registerLazySingleton<AuthRemoteDataSource>(

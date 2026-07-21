@@ -22,6 +22,25 @@ service cloud.firestore {
         allow delete: if request.auth != null &&
                       (request.auth.uid == uid || isOwnerAdmin(bizId) || isSuperAdmin());
       }
+
+      // FCM device tokens: a user manages only their own; scheduled functions
+      // (Admin SDK) read them to send pushes and bypass these rules.
+      match /fcm_tokens/{deviceId} {
+        allow read, write: if request.auth != null &&
+                      (request.auth.uid == uid || isSuperAdmin());
+      }
+
+      // Per-user in-app notifications. Written only by Cloud Functions (Admin
+      // SDK, bypasses rules); the owner may read and mark them read.
+      match /notifications/{notificationId} {
+        allow read: if request.auth != null &&
+                      (request.auth.uid == uid || isSuperAdmin());
+        allow update: if request.auth != null && request.auth.uid == uid &&
+                      request.resource.data.diff(resource.data)
+                        .affectedKeys().hasOnly(['read']);
+        allow delete: if request.auth != null &&
+                      (request.auth.uid == uid || isSuperAdmin());
+      }
     }
 
     // Shops collection rules
