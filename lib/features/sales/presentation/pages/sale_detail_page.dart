@@ -371,6 +371,7 @@ class _BillingSheet extends StatelessWidget {
                             fit: BoxFit.cover,
                             width: 48,
                             height: 48,
+                            cacheWidth: 150,
                             errorBuilder: (_, _, _) =>
                                 const _ShopLogoPlaceholder(),
                           )

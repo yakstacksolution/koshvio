@@ -27,6 +27,7 @@ class SalesDashboardPage extends StatelessWidget {
           return const Center(child: Text('Create or select a shop first.'));
         }
         return BlocProvider(
+          key: ValueKey(shop.id),
           create: (_) => sl<SalesBloc>()..add(LoadSalesRequested(shop.id)),
           child: _SalesView(shopId: shop.id),
         );

@@ -37,7 +37,30 @@ class ReportsDashboardPage extends StatelessWidget {
   }
 }
 
-enum _ReportPeriod { sevenDays, thirtyDays, ninetyDays, custom }
+enum _ReportPeriod {
+  sevenDays,
+  thirtyDays,
+  ninetyDays,
+  oneYear,
+  month,
+  year,
+  custom,
+}
+
+const _monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 class _ReportsView extends StatefulWidget {
   const _ReportsView({super.key, required this.shop});
@@ -51,6 +74,8 @@ class _ReportsView extends StatefulWidget {
 class _ReportsViewState extends State<_ReportsView> {
   _ReportPeriod _period = _ReportPeriod.thirtyDays;
   DateTimeRange? _customRange;
+  int _selectedMonth = DateTime.now().month;
+  int _selectedYear = DateTime.now().year;
   List<SaleEntity> _sales = const [];
   List<ProductEntity> _products = const [];
   bool _loading = true;
@@ -82,6 +107,21 @@ class _ReportsViewState extends State<_ReportsView> {
           start: today.subtract(const Duration(days: 89)),
           endExclusive: tomorrow,
         );
+      case _ReportPeriod.oneYear:
+        return ReportRange(
+          start: today.subtract(const Duration(days: 364)),
+          endExclusive: tomorrow,
+        );
+      case _ReportPeriod.month:
+        return ReportRange(
+          start: DateTime(_selectedYear, _selectedMonth, 1),
+          endExclusive: DateTime(_selectedYear, _selectedMonth + 1, 1),
+        );
+      case _ReportPeriod.year:
+        return ReportRange(
+          start: DateTime(_selectedYear, 1, 1),
+          endExclusive: DateTime(_selectedYear + 1, 1, 1),
+        );
       case _ReportPeriod.custom:
         final custom = _customRange;
         if (custom == null) {
@@ -105,8 +145,40 @@ class _ReportsViewState extends State<_ReportsView> {
     }
   }
 
+  // Analytics is expensive (multiple passes over the full sales list), so it is
+  // memoized and only rebuilt when the underlying data or the range changes.
+  // Every mutation point below invalidates the cache via `_invalidate()`.
+  ReportAnalytics? _analyticsCache;
+
   ReportAnalytics get _analytics =>
-      ReportAnalytics.build(sales: _sales, products: _products, range: _range);
+      _analyticsCache ??= ReportAnalytics.build(
+        sales: _sales,
+        products: _products,
+        range: _range,
+      );
+
+  void _invalidate() => _analyticsCache = null;
+
+  String get _periodLabel {
+    switch (_period) {
+      case _ReportPeriod.sevenDays:
+        return 'Last 7 days';
+      case _ReportPeriod.thirtyDays:
+        return 'Last 30 days';
+      case _ReportPeriod.ninetyDays:
+        return 'Last 90 days';
+      case _ReportPeriod.oneYear:
+        return 'Last 1 year';
+      case _ReportPeriod.month:
+        return '${_monthNames[_selectedMonth - 1]} $_selectedYear';
+      case _ReportPeriod.year:
+        return 'Year $_selectedYear';
+      case _ReportPeriod.custom:
+        final range = _range;
+        return '${formatShortDate(range.start)} – '
+            '${formatShortDate(range.endExclusive.subtract(const Duration(days: 1)))}';
+    }
+  }
 
   Future<void> _load() async {
     if (mounted) {
@@ -142,6 +214,7 @@ class _ReportsViewState extends State<_ReportsView> {
       _products = products;
       _error = error;
       _loading = false;
+      _invalidate();
     });
   }
 
@@ -157,6 +230,7 @@ class _ReportsViewState extends State<_ReportsView> {
     setState(() {
       _customRange = selected;
       _period = _ReportPeriod.custom;
+      _invalidate();
     });
   }
 
@@ -165,14 +239,33 @@ class _ReportsViewState extends State<_ReportsView> {
       _selectCustomRange();
       return;
     }
-    setState(() => _period = period);
+    setState(() {
+      _period = period;
+      _invalidate();
+    });
+  }
+
+  void _onMonthYearChanged({required int year, required int month}) {
+    setState(() {
+      _selectedYear = year;
+      if (month == 0) {
+        _period = _ReportPeriod.year;
+      } else {
+        _selectedMonth = month;
+        _period = _ReportPeriod.month;
+      }
+      _invalidate();
+    });
   }
 
   void _generateReport() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            GeneratedReportPage(shop: widget.shop, analytics: _analytics),
+        builder: (_) => GeneratedReportPage(
+          shop: widget.shop,
+          analytics: _analytics,
+          periodLabel: _periodLabel,
+        ),
       ),
     );
   }
@@ -217,6 +310,15 @@ class _ReportsViewState extends State<_ReportsView> {
             selected: _period,
             customRange: _customRange,
             onSelected: _selectPeriod,
+          ),
+          const SizedBox(height: 10),
+          _MonthYearFilter(
+            year: _selectedYear,
+            month: _period == _ReportPeriod.year ? 0 : _selectedMonth,
+            active:
+                _period == _ReportPeriod.month ||
+                _period == _ReportPeriod.year,
+            onChanged: _onMonthYearChanged,
           ),
           const SizedBox(height: 16),
           _ExecutiveSummary(analytics: analytics),
@@ -322,6 +424,14 @@ class _ReportPeriodSelector extends StatelessWidget {
         const SizedBox(width: 7),
         Expanded(
           child: _PeriodButton(
+            label: '1 year',
+            selected: selected == _ReportPeriod.oneYear,
+            onTap: () => onSelected(_ReportPeriod.oneYear),
+          ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: _PeriodButton(
             label: customLabel,
             selected: selected == _ReportPeriod.custom,
             onTap: () => onSelected(_ReportPeriod.custom),
@@ -369,6 +479,122 @@ class _PeriodButton extends StatelessWidget {
               color: selected ? Colors.white : AppColors.textSecondary,
               fontWeight: FontWeight.w700,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthYearFilter extends StatelessWidget {
+  const _MonthYearFilter({
+    required this.year,
+    required this.month,
+    required this.active,
+    required this.onChanged,
+  });
+
+  /// Selected year.
+  final int year;
+
+  /// Selected month (1–12), or 0 for the whole year.
+  final int month;
+
+  /// Whether the month/year filter currently drives the report.
+  final bool active;
+
+  final void Function({required int year, required int month}) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    final now = DateTime.now();
+    final years = [for (var y = now.year; y >= now.year - 6; y--) y];
+    final safeYear = years.contains(year) ? year : now.year;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: active ? AppColors.primaryLight : AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: active ? AppColors.primary : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.calendar_month_rounded,
+            size: 18,
+            color: active ? AppColors.primaryDark : AppColors.textSecondary,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'By period',
+            style: textTheme.bodyMiniSubTitle?.copyWith(
+              color: active ? AppColors.primaryDark : AppColors.textSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Spacer(),
+          _FilterDropdown<int>(
+            value: month,
+            items: [
+              const DropdownMenuItem(value: 0, child: Text('Whole year')),
+              for (var m = 1; m <= 12; m++)
+                DropdownMenuItem(value: m, child: Text(_monthNames[m - 1])),
+            ],
+            onChanged: (value) =>
+                onChanged(year: safeYear, month: value ?? 0),
+          ),
+          const SizedBox(width: 8),
+          _FilterDropdown<int>(
+            value: safeYear,
+            items: [
+              for (final y in years)
+                DropdownMenuItem(value: y, child: Text('$y')),
+            ],
+            onChanged: (value) =>
+                onChanged(year: value ?? safeYear, month: month),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterDropdown<T> extends StatelessWidget {
+  const _FilterDropdown({
+    required this.value,
+    required this.items,
+    required this.onChanged,
+  });
+
+  final T value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          items: items,
+          onChanged: onChanged,
+          isDense: true,
+          borderRadius: BorderRadius.circular(12),
+          icon: const Icon(Icons.expand_more_rounded, size: 18),
+          style: textTheme.bodyMiniSubTitle?.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
@@ -958,15 +1184,17 @@ class _ChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      padding: const EdgeInsets.fromLTRB(10, 14, 12, 8),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: AppColors.border),
+    return RepaintBoundary(
+      child: Container(
+        height: height,
+        padding: const EdgeInsets.fromLTRB(10, 14, 12, 8),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: child,
       ),
-      child: child,
     );
   }
 }

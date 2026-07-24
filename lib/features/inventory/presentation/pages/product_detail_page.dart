@@ -100,7 +100,11 @@ class _DetailView extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: hasImage
-                      ? Image.network(product.imageUrl!, fit: BoxFit.cover)
+                      ? Image.network(
+                          product.imageUrl!,
+                          fit: BoxFit.cover,
+                          cacheWidth: 720,
+                        )
                       : const Icon(
                           Icons.inventory_2_outlined,
                           size: 44,

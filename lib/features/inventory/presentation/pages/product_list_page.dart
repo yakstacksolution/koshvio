@@ -280,7 +280,11 @@ class _ProductCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: hasImage
-                    ? Image.network(product.imageUrl!, fit: BoxFit.cover)
+                    ? Image.network(
+                        product.imageUrl!,
+                        fit: BoxFit.cover,
+                        cacheWidth: 150,
+                      )
                     : const Icon(
                         Icons.inventory_2_outlined,
                         color: AppColors.primaryDark,

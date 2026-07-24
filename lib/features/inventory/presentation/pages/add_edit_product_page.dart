@@ -96,6 +96,7 @@ class _ProductFormState extends State<_ProductForm> {
   bool _tracksBatches = false;
   bool _active = true;
   String? _imageUrl;
+  bool _generatingSku = false;
 
   bool get _isEditing => widget.product != null;
 
@@ -110,6 +111,10 @@ class _ProductFormState extends State<_ProductForm> {
       _tracksBatches = p.tracksBatches;
       _active = p.status == 'active';
       _imageUrl = p.imageUrl;
+    } else {
+      // New product: pre-fill an auto-generated SKU on open so the user doesn't
+      // have to tap the auto button (they can still edit or regenerate it).
+      WidgetsBinding.instance.addPostFrameCallback((_) => _autoSku());
     }
   }
 
@@ -130,6 +135,7 @@ class _ProductFormState extends State<_ProductForm> {
     super.dispose();
   }
 
+  // ignore: unused_element  // image section temporarily disabled
   Future<void> _pickImage() async {
     final currentUrl = _imageUrl;
     final selected = await showVendorMediaLibrarySheet(
@@ -149,6 +155,7 @@ class _ProductFormState extends State<_ProductForm> {
   }
 
   Future<void> _autoSku() async {
+    setState(() => _generatingSku = true);
     final result = await sl<ProductRepository>().generateSku(
       widget.ctx.shopId,
       '',
@@ -156,8 +163,9 @@ class _ProductFormState extends State<_ProductForm> {
     if (!mounted) return;
     result.fold(
       (f) => AppUtils.showSnackBar(context, MsgType.error, f.message),
-      (sku) => setState(() => _sku.text = sku),
+      (sku) => _sku.text = sku,
     );
+    setState(() => _generatingSku = false);
   }
 
   double _num(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0;
@@ -257,8 +265,9 @@ class _ProductFormState extends State<_ProductForm> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _ImagePicker(imageUrl: _imageUrl, onTap: _pickImage),
-                  const SizedBox(height: 20),
+                  // Image section temporarily disabled.
+                  // _ImagePicker(imageUrl: _imageUrl, onTap: _pickImage),
+                  // const SizedBox(height: 20),
                   CustomTextField(
                     controller: _name,
                     labelText: 'Product name',
@@ -276,7 +285,9 @@ class _ProductFormState extends State<_ProductForm> {
                         child: CustomTextField(
                           controller: _sku,
                           labelText: 'SKU',
-                          hintText: 'SKU code',
+                          hintText: _generatingSku
+                              ? 'Generating SKU…'
+                              : 'SKU code',
                           icon: Icons.qr_code_2_rounded,
                           enabled: !_isEditing,
                           suffixIcon: _isEditing
@@ -299,6 +310,7 @@ class _ProductFormState extends State<_ProductForm> {
                           child: CustomButton(
                             text: 'Auto',
                             onPressed: _autoSku,
+                            isLoading: _generatingSku,
                             isOutlined: true,
                             minWidth: 64,
                             minHeight: 56,
@@ -434,6 +446,7 @@ class _ProductFormState extends State<_ProductForm> {
   }
 }
 
+// ignore: unused_element  // image section temporarily disabled
 class _ImagePicker extends StatelessWidget {
   const _ImagePicker({required this.imageUrl, required this.onTap});
 

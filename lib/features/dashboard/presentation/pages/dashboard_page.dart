@@ -103,15 +103,33 @@ class _DashboardPageState extends State<DashboardPage>
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<AuthBloc, AuthState>(
-      listener: (context, state) {
-        if (state is Unauthenticated) {
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => const LoginPage()),
-            (_) => false,
-          );
-        }
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<AuthBloc, AuthState>(
+          listener: (context, state) {
+            if (state is Unauthenticated) {
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const LoginPage()),
+                (_) => false,
+              );
+            }
+          },
+        ),
+        // When the active shop changes, the PageView is rebuilt (see its key)
+        // and resets to the first page — keep the nav bar index in sync.
+        BlocListener<ShopBloc, ShopState>(
+          listenWhen: (previous, current) =>
+              previous.activeShopId != current.activeShopId,
+          listener: (context, state) {
+            if (_currentIndex != 0) {
+              setState(() => _currentIndex = 0);
+            }
+            if (_pageController.hasClients) {
+              _pageController.jumpToPage(0);
+            }
+          },
+        ),
+      ],
       child: BlocBuilder<ShopBloc, ShopState>(
         builder: (context, shopState) {
           final activeShop = shopState.activeShop;
@@ -120,7 +138,10 @@ class _DashboardPageState extends State<DashboardPage>
           }
           return Scaffold(
             backgroundColor: AppColors.background,
+            // Rebuild the entire tab tree (and every shop-scoped bloc) when the
+            // active shop changes, so all data is refreshed for the new shop.
             body: PageView(
+              key: ValueKey(activeShop?.id),
               controller: _pageController,
               physics: const NeverScrollableScrollPhysics(),
               onPageChanged: (index) {

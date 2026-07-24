@@ -40,6 +40,7 @@ class InventoryDashboardPage extends StatelessWidget {
           shopName: shop.name,
         );
         return BlocProvider(
+          key: ValueKey(shop.id),
           create: (_) =>
               sl<ProductBloc>()
                 ..add(LoadProductsRequested(ProductFilter(shopId: ctx.shopId))),

@@ -691,6 +691,7 @@ class _ShopRow extends StatelessWidget {
                     ? Image.network(
                         shop.logoUrl!,
                         fit: BoxFit.cover,
+                        cacheWidth: 150,
                         errorBuilder: (_, _, _) => Icon(
                           Icons.storefront_rounded,
                           color: isActive

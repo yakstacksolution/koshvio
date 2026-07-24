@@ -954,6 +954,7 @@ class _CompactMediaCard extends StatelessWidget {
                             ? Image.network(
                                 item.remoteUrl,
                                 fit: BoxFit.cover,
+                                cacheWidth: 300,
                                 loadingBuilder: (context, child, progress) {
                                   if (progress == null) return child;
                                   return const Center(

@@ -1,20 +1,94 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
+import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../shop/domain/entities/shop_entity.dart';
 import '../../domain/report_analytics.dart';
+import '../services/report_pdf.dart';
 
-class GeneratedReportPage extends StatelessWidget {
+class GeneratedReportPage extends StatefulWidget {
   const GeneratedReportPage({
     super.key,
     required this.shop,
     required this.analytics,
+    this.periodLabel = 'Selected period',
   });
 
   final ShopEntity shop;
   final ReportAnalytics analytics;
+  final String periodLabel;
+
+  @override
+  State<GeneratedReportPage> createState() => _GeneratedReportPageState();
+}
+
+class _GeneratedReportPageState extends State<GeneratedReportPage> {
+  ShopEntity get shop => widget.shop;
+  ReportAnalytics get analytics => widget.analytics;
+
+  bool _busy = false;
+
+  String get _fileName {
+    final safeShop = shop.name
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final safePeriod = widget.periodLabel.replaceAll(
+      RegExp(r'[^A-Za-z0-9]+'),
+      '-',
+    );
+    return 'Report-${safeShop.isEmpty ? 'shop' : safeShop}-$safePeriod';
+  }
+
+  Future<Uint8List> _buildPdf() => ReportPdf.build(
+    format: PdfPageFormat.a4,
+    shop: shop,
+    analytics: analytics,
+    periodLabel: widget.periodLabel,
+  );
+
+  Future<void> _run(Future<void> Function(Uint8List pdf) action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final pdf = await _buildPdf();
+      await action(pdf);
+    } on MissingPluginException catch (error, stackTrace) {
+      debugPrint('Report PDF plugin unavailable: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        AppUtils.showSnackBar(
+          context,
+          MsgType.error,
+          'PDF support was just installed. Restart the app and try again.',
+        );
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Report PDF failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        AppUtils.showSnackBar(
+          context,
+          MsgType.error,
+          'Could not prepare the report. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _download() => _run(
+    (pdf) => Printing.sharePdf(bytes: pdf, filename: '$_fileName.pdf'),
+  );
+
+  Future<void> _print() => _run(
+    (pdf) => Printing.layoutPdf(name: _fileName, onLayout: (_) async => pdf),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +97,29 @@ class GeneratedReportPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Generated Report'),
         backgroundColor: AppColors.background,
+        actions: [
+          IconButton(
+            tooltip: 'Print report',
+            onPressed: _busy ? null : _print,
+            icon: const Icon(Icons.print_outlined),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: _busy
+                ? const Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: 'Download / share PDF',
+                    onPressed: _download,
+                    icon: const Icon(Icons.download_rounded),
+                  ),
+          ),
+        ],
       ),
       body: SafeArea(
         bottom: true,
@@ -60,6 +157,33 @@ class GeneratedReportPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             _CategoryReport(analytics: analytics),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _busy ? null : _download,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.download_rounded, size: 19),
+              label: Text(_busy ? 'Preparing…' : 'Download PDF report'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _print,
+              icon: const Icon(Icons.print_outlined, size: 19),
+              label: const Text('Print report'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
+            ),
             const SizedBox(height: 18),
             _GeneratedFooter(analytics: analytics),
           ],
