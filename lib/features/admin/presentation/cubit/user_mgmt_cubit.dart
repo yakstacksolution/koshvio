@@ -21,10 +21,11 @@ class UserMgmtState extends Equatable {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return users;
     return users
-        .where((u) =>
-            '${u.displayName ?? ''} ${u.email} ${u.phone ?? ''}'
-                .toLowerCase()
-                .contains(q))
+        .where(
+          (u) => '${u.displayName ?? ''} ${u.email} ${u.phone ?? ''}'
+              .toLowerCase()
+              .contains(q),
+        )
         .toList();
   }
 

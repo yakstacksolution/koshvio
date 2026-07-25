@@ -2,6 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:get_it/get_it.dart';
+import 'core/network/connectivity_service.dart';
+import 'core/network/sync_cubit.dart';
+import 'features/inventory/domain/services/stock_reconciler.dart';
+import 'features/inventory/data/repositories/inventory_ledger_repository_impl.dart';
+import 'features/inventory/domain/repositories/inventory_ledger_repository.dart';
 import 'core/services/cloudinary_service.dart';
 import 'core/services/fcm_service.dart';
 import 'features/auth/data/datasources/auth_remote_data_source.dart';
@@ -39,6 +44,10 @@ import 'features/members/data/repositories/member_repository_impl.dart';
 import 'features/members/domain/repositories/member_repository.dart';
 import 'features/members/presentation/bloc/member_bloc.dart';
 import 'features/sales/data/datasources/sales_remote_data_source.dart';
+import 'features/purchases/data/repositories/purchase_repository_impl.dart';
+import 'features/purchases/data/datasources/purchase_remote_data_source.dart';
+import 'features/purchases/domain/repositories/purchase_repository.dart';
+import 'features/purchases/presentation/bloc/purchase_bloc.dart';
 import 'features/sales/data/repositories/sales_repository_impl.dart';
 import 'features/sales/domain/repositories/sales_repository.dart';
 import 'features/sales/presentation/bloc/sales_bloc.dart';
@@ -63,6 +72,11 @@ void setupDependencies() {
   sl.registerLazySingleton(() => FirebaseFirestore.instance);
 
   // Services
+  sl.registerLazySingleton(() => ConnectivityService());
+  sl.registerLazySingleton(
+    () => SyncCubit(connectivity: sl(), firestore: sl()),
+  );
+  sl.registerLazySingleton(() => StockReconciler(firestore: sl()));
   sl.registerLazySingleton(() => CloudinaryService());
   sl.registerLazySingleton(
     () => FcmService(firestore: sl(), messaging: FirebaseMessaging.instance),
@@ -96,12 +110,32 @@ void setupDependencies() {
       ),
     ),
   );
+  sl.registerLazySingleton<InventoryLedgerRepository>(
+    () => InventoryLedgerRepositoryImpl(
+      firestore: sl(),
+      auth: sl(),
+      connectivity: sl(),
+    ),
+  );
   sl.registerLazySingleton<MemberRepository>(
     () => MemberRepositoryImpl(MemberRemoteDataSourceImpl(firestore: sl())),
   );
   sl.registerLazySingleton<SalesRepository>(
     () => SalesRepositoryImpl(
-      SalesRemoteDataSourceImpl(firestore: sl(), auth: sl()),
+      SalesRemoteDataSourceImpl(
+        firestore: sl(),
+        auth: sl(),
+        connectivity: sl(),
+      ),
+    ),
+  );
+  sl.registerLazySingleton<PurchaseRepository>(
+    () => PurchaseRepositoryImpl(
+      PurchaseRemoteDataSourceImpl(
+        firestore: sl(),
+        auth: sl(),
+        connectivity: sl(),
+      ),
     ),
   );
 
@@ -138,6 +172,7 @@ void setupDependencies() {
   sl.registerFactory(() => ProductBloc(repository: sl()));
   sl.registerFactory(() => MemberBloc(repository: sl()));
   sl.registerFactory(() => SalesBloc(repository: sl()));
+  sl.registerFactory(() => PurchaseBloc(repository: sl()));
 
   // ── Theme ──────────────────────────────────────────────────────────────────
   // Singleton so the chosen theme mode is shared across the whole app.

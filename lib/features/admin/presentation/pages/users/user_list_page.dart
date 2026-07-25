@@ -94,8 +94,9 @@ class _UserTile extends StatelessWidget {
           CircleAvatar(
             radius: 22,
             backgroundColor: AppColors.primary.withValues(alpha: 0.14),
-            backgroundImage:
-                user.photoUrl != null ? NetworkImage(user.photoUrl!) : null,
+            backgroundImage: user.photoUrl != null
+                ? NetworkImage(user.photoUrl!)
+                : null,
             child: user.photoUrl == null
                 ? Text(
                     initialsFrom(user.displayName, user.email),

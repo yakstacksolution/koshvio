@@ -11,7 +11,7 @@ abstract class AuthRepository {
     String email,
     String password,
     String fullName,
-    String userType
+    String userType,
   );
   Future<Either<Failure, void>> signOut();
   Future<Either<Failure, UserEntity?>> getCurrentUser();

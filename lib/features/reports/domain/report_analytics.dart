@@ -1,4 +1,5 @@
 import '../../inventory/domain/entities/product_entity.dart';
+import '../../purchases/domain/entities/purchase_entity.dart';
 import '../../sales/domain/entities/sale_entity.dart';
 
 class ReportRange {
@@ -45,6 +46,8 @@ class ReportAnalytics {
     required this.topProducts,
     required this.categories,
     required this.paymentMethods,
+    required this.purchaseCost,
+    required this.purchaseOrders,
     required this.generatedAt,
   });
 
@@ -52,7 +55,11 @@ class ReportAnalytics {
     required List<SaleEntity> sales,
     required List<ProductEntity> products,
     required ReportRange range,
+    List<PurchaseEntity> purchases = const [],
   }) {
+    final currentPurchases = purchases.where(
+      (purchase) => range.contains(purchase.createdAt),
+    );
     final completed = sales.where((sale) => !sale.isVoided).toList();
     final current = completed.where((sale) => range.contains(sale.createdAt));
     final previous = completed.where(
@@ -106,6 +113,11 @@ class ReportAnalytics {
       topProducts: _buildProducts(currentSales),
       categories: _buildCategories(currentSales),
       paymentMethods: _buildPaymentMethods(currentSales),
+      purchaseCost: currentPurchases.fold(
+        0,
+        (total, purchase) => total + purchase.totalAmount,
+      ),
+      purchaseOrders: currentPurchases.length,
       generatedAt: DateTime.now(),
     );
   }
@@ -133,6 +145,11 @@ class ReportAnalytics {
   final List<ProductReportPoint> topProducts;
   final List<CategoryReportPoint> categories;
   final List<PaymentReportPoint> paymentMethods;
+
+  /// Total cost of purchases (stock-in) recorded within the range.
+  final double purchaseCost;
+  final int purchaseOrders;
+
   final DateTime generatedAt;
 
   double get grossMargin => netSales == 0 ? 0 : (grossProfit / netSales) * 100;

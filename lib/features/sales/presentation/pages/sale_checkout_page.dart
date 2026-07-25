@@ -421,7 +421,7 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
                   children: [
                     for (final method in const [
                       ('cash', 'Cash', Icons.payments_outlined),
-                      ('digital', 'Wallet', Icons.wallet_outlined),
+                      ('online', 'Online', Icons.language_rounded),
                     ])
                       Builder(
                         builder: (context) {

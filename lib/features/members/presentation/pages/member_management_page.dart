@@ -25,8 +25,7 @@ class MemberManagementPage extends StatelessWidget {
     final currentUid = authState is Authenticated ? authState.user.uid : '';
 
     return BlocProvider(
-      create: (_) =>
-          sl<MemberBloc>()..add(LoadMembersRequested(businessId)),
+      create: (_) => sl<MemberBloc>()..add(LoadMembersRequested(businessId)),
       child: _MemberView(businessId: businessId, currentUid: currentUid),
     );
   }
@@ -69,7 +68,10 @@ class _MemberView extends StatelessWidget {
         listener: (context, state) {
           if (state.status == MemberStatus.failure) {
             AppUtils.showSnackBar(
-                context, MsgType.error, state.errorMessage ?? 'Error');
+              context,
+              MsgType.error,
+              state.errorMessage ?? 'Error',
+            );
           } else if (state.status == MemberStatus.success) {
             AppUtils.showSnackBar(context, MsgType.success, 'Members updated');
           }
@@ -80,10 +82,12 @@ class _MemberView extends StatelessWidget {
           }
           if (state.members.isEmpty) {
             return Center(
-              child: Text('No members yet.',
-                  style: KoshvioTheme.getTextTheme(context)
-                      .bodyTextMedium
-                      ?.copyWith(color: AppColors.textSecondary)),
+              child: Text(
+                'No members yet.',
+                style: KoshvioTheme.getTextTheme(
+                  context,
+                ).bodyTextMedium?.copyWith(color: AppColors.textSecondary),
+              ),
             );
           }
           final canManage = _canManage(state);
@@ -153,8 +157,9 @@ class _MemberCard extends StatelessWidget {
               CircleAvatar(
                 radius: 22,
                 backgroundColor: AppColors.primaryLight,
-                foregroundImage:
-                    hasPhoto ? NetworkImage(member.photoUrl!) : null,
+                foregroundImage: hasPhoto
+                    ? NetworkImage(member.photoUrl!)
+                    : null,
                 child: hasPhoto
                     ? null
                     : Text(
@@ -177,25 +182,32 @@ class _MemberCard extends StatelessWidget {
                             member.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodyTextMedium
-                                ?.copyWith(fontWeight: FontWeight.w600),
+                            style: textTheme.bodyTextMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         if (isYou)
                           Padding(
                             padding: const EdgeInsets.only(left: 6),
-                            child: Text('(You)',
-                                style: textTheme.bodyTextSmall
-                                    ?.copyWith(color: AppColors.textSecondary)),
+                            child: Text(
+                              '(You)',
+                              style: textTheme.bodyTextSmall?.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
                           ),
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(member.email,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyTextSmall
-                            ?.copyWith(color: AppColors.textSecondary)),
+                    Text(
+                      member.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyTextSmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -239,12 +251,15 @@ class _RoleChip extends StatelessWidget {
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Text(
         active ? role.label : 'Inactive',
-        style: KoshvioTheme.getTextTheme(context)
-            .bodyTextSmall
-            ?.copyWith(color: fg, fontWeight: FontWeight.w700),
+        style: KoshvioTheme.getTextTheme(
+          context,
+        ).bodyTextSmall?.copyWith(color: fg, fontWeight: FontWeight.w700),
       ),
     );
   }

@@ -85,110 +85,12 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   }
 
   Future<void> _recordPayment() async {
-    final amount = TextEditingController(
-      text: widget.sale.balanceDue.toStringAsFixed(2),
-    );
-    var method = 'cash';
-    var saving = false;
-    var recordedAmount = 0.0;
-    final recorded = await showDialog<bool>(
+    final recordedAmount = await showDialog<double>(
       context: context,
-      barrierDismissible: !saving,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => KoshvioDialog(
-          title: 'Record Payment',
-          icon: Icons.payments_outlined,
-          actions: [
-            TextButton(
-              onPressed: saving
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final payment = double.tryParse(amount.text.trim());
-                      if (payment == null ||
-                          payment <= 0 ||
-                          payment > widget.sale.balanceDue) {
-                        AppUtils.showSnackBar(
-                          dialogContext,
-                          MsgType.error,
-                          'Enter a valid payment amount',
-                        );
-                        return;
-                      }
-                      setDialogState(() => saving = true);
-                      recordedAmount = payment;
-                      final result = await sl<SalesRepository>().recordPayment(
-                        saleId: widget.sale.id,
-                        amount: payment,
-                        method: method,
-                      );
-                      if (!dialogContext.mounted) return;
-                      result.fold((failure) {
-                        setDialogState(() => saving = false);
-                        AppUtils.showSnackBar(
-                          dialogContext,
-                          MsgType.error,
-                          failure.message,
-                        );
-                      }, (_) => Navigator.of(dialogContext).pop(true));
-                    },
-              child: saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Save Payment'),
-            ),
-          ],
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Amount',
-                  helperText:
-                      'Balance: ${widget.sale.balanceDue.toStringAsFixed(2)}',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                initialValue: method,
-                decoration: const InputDecoration(
-                  labelText: 'Method',
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                  DropdownMenuItem(value: 'card', child: Text('Card')),
-                  DropdownMenuItem(value: 'bank', child: Text('Bank transfer')),
-                  DropdownMenuItem(
-                    value: 'digital',
-                    child: Text('Digital wallet'),
-                  ),
-                ],
-                onChanged: saving ? null : (value) => method = value ?? 'cash',
-              ),
-            ],
-          ),
-        ),
-      ),
+      barrierDismissible: false,
+      builder: (_) => _RecordPaymentDialog(sale: widget.sale),
     );
-    amount.dispose();
-    if (recorded == true && mounted) {
+    if (recordedAmount != null && mounted) {
       final paidAmount = widget.sale.paidAmount + recordedAmount;
       final balanceDue = (widget.sale.totalAmount - paidAmount)
           .clamp(0, double.infinity)
@@ -314,6 +216,132 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Owns the controller until the dialog route and its closing animation are
+/// fully disposed.
+class _RecordPaymentDialog extends StatefulWidget {
+  const _RecordPaymentDialog({required this.sale});
+
+  final SaleEntity sale;
+
+  @override
+  State<_RecordPaymentDialog> createState() => _RecordPaymentDialogState();
+}
+
+class _RecordPaymentDialogState extends State<_RecordPaymentDialog> {
+  late final TextEditingController _amount;
+  String _method = 'cash';
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _amount = TextEditingController(
+      text: widget.sale.balanceDue.toStringAsFixed(2),
+    );
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final payment = double.tryParse(_amount.text.trim());
+    if (payment == null ||
+        !payment.isFinite ||
+        payment <= 0 ||
+        payment > widget.sale.balanceDue) {
+      AppUtils.showSnackBar(
+        context,
+        MsgType.error,
+        'Enter an amount between 0 and ${widget.sale.balanceDue.toStringAsFixed(2)}',
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+    final result = await sl<SalesRepository>().recordPayment(
+      saleId: widget.sale.id,
+      amount: payment,
+      method: _method,
+    );
+    if (!mounted) return;
+    result.fold((failure) {
+      setState(() => _saving = false);
+      AppUtils.showSnackBar(context, MsgType.error, failure.message);
+    }, (_) => Navigator.of(context).pop(payment));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_saving,
+      child: KoshvioDialog(
+        title: 'Record Payment',
+        icon: Icons.payments_outlined,
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text('Save Payment'),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _amount,
+              enabled: !_saving,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Amount',
+                helperText:
+                    'Balance: ${widget.sale.balanceDue.toStringAsFixed(2)}',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              initialValue: _method,
+              decoration: const InputDecoration(
+                labelText: 'Method',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                DropdownMenuItem(value: 'card', child: Text('Card')),
+                DropdownMenuItem(value: 'bank', child: Text('Bank transfer')),
+                DropdownMenuItem(
+                  value: 'digital',
+                  child: Text('Digital wallet'),
+                ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() => _method = value ?? 'cash'),
+            ),
           ],
         ),
       ),

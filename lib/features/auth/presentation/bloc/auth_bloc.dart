@@ -27,9 +27,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<SignUpWithEmailRequested>(_onSignUp);
     on<SignOutRequested>(_onSignOut);
     on<PasswordResetRequested>(_onPasswordReset);
-    on<AuthUserUpdated>(
-      (event, emit) => emit(Authenticated(event.user)),
-    );
+    on<AuthUserUpdated>((event, emit) => emit(Authenticated(event.user)));
   }
 
   Future<void> _onAuthCheckRequested(
@@ -66,10 +64,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(AuthLoading());
     final result = await signUpWithEmail(
       SignUpParams(
-          email: event.email,
-          password: event.password,
-          fullName: event.fullName,
-          userType: event.userType),
+        email: event.email,
+        password: event.password,
+        fullName: event.fullName,
+        userType: event.userType,
+      ),
     );
     result.fold(
       (failure) => emit(AuthError(failure.message)),

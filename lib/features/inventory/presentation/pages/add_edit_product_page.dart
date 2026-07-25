@@ -3,13 +3,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
+import '../../../../core/pagination/paginated.dart';
 import '../../../../core/utils/app_utils.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/widgets/custom_dropdown.dart';
 import '../../../../core/widgets/custom_switch.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../injection_container.dart';
-import '../../../media/presentation/media_library_sheet.dart';
+import '../../../purchases/domain/repositories/purchase_repository.dart';
+import '../../../purchases/presentation/widgets/supplier_fields.dart';
 import '../../domain/entities/category_entity.dart';
 import '../../domain/entities/product_entity.dart';
 import '../../domain/entities/unit_entity.dart';
@@ -69,20 +72,10 @@ class _ProductFormState extends State<_ProductForm> {
     text: widget.product?.barcode ?? '',
   );
   late final _brand = TextEditingController(text: widget.product?.brand ?? '');
-  late final _purchase = TextEditingController(
-    text: widget.product == null
-        ? ''
-        : widget.product!.purchasePrice.toStringAsFixed(2),
-  );
   late final _selling = TextEditingController(
     text: widget.product == null
         ? ''
         : widget.product!.sellingPrice.toStringAsFixed(2),
-  );
-  late final _opening = TextEditingController(
-    text: widget.product == null
-        ? ''
-        : widget.product!.openingStock.toStringAsFixed(0),
   );
   late final _minStock = TextEditingController(
     text: widget.product == null
@@ -95,7 +88,9 @@ class _ProductFormState extends State<_ProductForm> {
   bool _taxable = false;
   bool _tracksBatches = false;
   bool _active = true;
-  String? _imageUrl;
+  String _supplierName = '';
+  String _supplierPhone = '';
+  List<SupplierOption> _suppliers = const [];
   bool _generatingSku = false;
 
   bool get _isEditing => widget.product != null;
@@ -110,48 +105,22 @@ class _ProductFormState extends State<_ProductForm> {
       _taxable = p.taxable;
       _tracksBatches = p.tracksBatches;
       _active = p.status == 'active';
-      _imageUrl = p.imageUrl;
+      _supplierName = p.supplierName ?? '';
+      _supplierPhone = p.supplierPhone ?? '';
     } else {
       // New product: pre-fill an auto-generated SKU on open so the user doesn't
       // have to tap the auto button (they can still edit or regenerate it).
       WidgetsBinding.instance.addPostFrameCallback((_) => _autoSku());
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSuppliers());
   }
 
   @override
   void dispose() {
-    for (final c in [
-      _name,
-      _sku,
-      _barcode,
-      _brand,
-      _purchase,
-      _selling,
-      _opening,
-      _minStock,
-    ]) {
+    for (final c in [_name, _sku, _barcode, _brand, _selling, _minStock]) {
       c.dispose();
     }
     super.dispose();
-  }
-
-  // ignore: unused_element  // image section temporarily disabled
-  Future<void> _pickImage() async {
-    final currentUrl = _imageUrl;
-    final selected = await showVendorMediaLibrarySheet(
-      context: context,
-      allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'gif'],
-      allowMultiple: false,
-      title: 'Select Product Photo',
-      subtitle: 'Choose an image from your media library or add a new photo.',
-      initiallySelected: currentUrl == null || currentUrl.isEmpty
-          ? const <UploadRef>[]
-          : <UploadRef>[
-              UploadRef(name: 'Product photo', remoteUrl: currentUrl),
-            ],
-    );
-    if (!mounted || selected == null || selected.isEmpty) return;
-    setState(() => _imageUrl = selected.first.remoteUrl);
   }
 
   Future<void> _autoSku() async {
@@ -168,6 +137,44 @@ class _ProductFormState extends State<_ProductForm> {
     setState(() => _generatingSku = false);
   }
 
+  Future<void> _loadSuppliers() async {
+    final options = <String, SupplierOption>{};
+    void add(String? name, String? phone) {
+      final cleanName = name?.trim() ?? '';
+      if (cleanName.isEmpty) return;
+      final cleanPhone = phone?.trim();
+      final key = '${cleanName.toLowerCase()}|${cleanPhone ?? ''}';
+      options[key] = SupplierOption(
+        name: cleanName,
+        phone: cleanPhone == null || cleanPhone.isEmpty ? null : cleanPhone,
+      );
+    }
+
+    final productResult = await sl<ProductRepository>().getProducts(
+      ProductFilter(shopId: widget.ctx.shopId),
+      page: const PageQuery(limit: 100000),
+    );
+    productResult.fold((_) {}, (page) {
+      for (final product in page.items) {
+        add(product.supplierName, product.supplierPhone);
+      }
+    });
+
+    final purchaseResult = await sl<PurchaseRepository>().getPurchases(
+      widget.ctx.shopId,
+      page: const PageQuery(limit: 100000),
+    );
+    purchaseResult.fold((_) {}, (page) {
+      for (final purchase in page.items) {
+        add(purchase.supplierName, purchase.supplierPhone);
+      }
+    });
+    if (!mounted) return;
+    final suppliers = options.values.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    setState(() => _suppliers = suppliers);
+  }
+
   double _num(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0;
 
   void _submit() {
@@ -176,15 +183,6 @@ class _ProductFormState extends State<_ProductForm> {
       AppUtils.showSnackBar(context, MsgType.error, 'Please select a unit');
       return;
     }
-    if (!_isEditing && _num(_opening) > 0 && _num(_purchase) <= 0) {
-      AppUtils.showSnackBar(
-        context,
-        MsgType.error,
-        'Enter a purchase price for the opening stock',
-      );
-      return;
-    }
-
     final bloc = context.read<ProductBloc>();
     if (_isEditing) {
       bloc.add(
@@ -193,13 +191,18 @@ class _ProductFormState extends State<_ProductForm> {
           'barcode': _barcode.text.trim().isEmpty ? null : _barcode.text.trim(),
           'category_id': _categoryId,
           'brand': _brand.text.trim().isEmpty ? null : _brand.text.trim(),
+          'supplier_name': _supplierName.trim().isEmpty
+              ? null
+              : _supplierName.trim(),
+          'supplier_phone': _supplierPhone.trim().isEmpty
+              ? null
+              : _supplierPhone.trim(),
           'unit_id': _unitId,
           'selling_price': _num(_selling),
           'min_stock_level': _num(_minStock),
           'taxable': _taxable,
           'tracks_batches': _tracksBatches,
           'status': _active ? 'active' : 'inactive',
-          'image_url': _imageUrl,
         }),
       );
     } else {
@@ -212,12 +215,20 @@ class _ProductFormState extends State<_ProductForm> {
         barcode: _barcode.text.trim().isEmpty ? null : _barcode.text.trim(),
         categoryId: _categoryId,
         brand: _brand.text.trim().isEmpty ? null : _brand.text.trim(),
+        supplierName: _supplierName.trim().isEmpty
+            ? null
+            : _supplierName.trim(),
+        supplierPhone: _supplierPhone.trim().isEmpty
+            ? null
+            : _supplierPhone.trim(),
         unitId: _unitId!,
-        imageUrl: _imageUrl,
-        purchasePrice: _num(_purchase),
+        imageUrl: null,
+        // Stock and cost are maintained only by purchases. A product is the
+        // catalogue definition; creating it must not silently alter inventory.
+        purchasePrice: 0,
         sellingPrice: _num(_selling),
-        openingStock: _num(_opening),
-        inventoryValue: _num(_opening) * _num(_purchase),
+        openingStock: 0,
+        inventoryValue: 0,
         minStockLevel: _num(_minStock),
         taxable: _taxable,
         tracksBatches: _tracksBatches,
@@ -259,175 +270,193 @@ class _ProductFormState extends State<_ProductForm> {
         ),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            padding: EdgeInsets.all(16),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Image section temporarily disabled.
-                  // _ImagePicker(imageUrl: _imageUrl, onTap: _pickImage),
-                  // const SizedBox(height: 20),
-                  CustomTextField(
-                    controller: _name,
-                    labelText: 'Product name',
-                    hintText: 'Enter product name',
-                    icon: Icons.inventory_2_outlined,
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Product name is required'
-                        : null,
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  _FormSection(
+                    title: 'Product identity',
+                    subtitle:
+                        'Core catalogue fields used across purchases and sales.',
                     children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: _sku,
-                          labelText: 'SKU',
-                          hintText: _generatingSku
-                              ? 'Generating SKU…'
-                              : 'SKU code',
-                          icon: Icons.qr_code_2_rounded,
-                          enabled: !_isEditing,
-                          suffixIcon: _isEditing
-                              ? const Icon(
-                                  Icons.lock_outline_rounded,
-                                  size: 18,
-                                  color: AppColors.muted,
-                                )
-                              : null,
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'SKU is required'
-                              : null,
-                        ),
+                      CustomTextField(
+                        controller: _name,
+                        labelText: 'Product name',
+                        hintText: 'Enter product name',
+                        icon: Icons.inventory_2_outlined,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Product name is required'
+                            : null,
                       ),
-                      if (!_isEditing) ...[
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          width: 72,
-                          height: 56,
-                          child: CustomButton(
-                            text: 'Auto',
-                            onPressed: _autoSku,
-                            isLoading: _generatingSku,
-                            isOutlined: true,
-                            minWidth: 64,
-                            minHeight: 56,
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: CustomTextField(
+                              controller: _sku,
+                              labelText: 'SKU',
+                              hintText: _generatingSku
+                                  ? 'Generating SKU...'
+                                  : 'SKU code',
+                              icon: Icons.qr_code_2_rounded,
+                              enabled: !_isEditing,
+                              suffixIcon: _isEditing
+                                  ? const Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 18,
+                                      color: AppColors.muted,
+                                    )
+                                  : null,
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'SKU is required'
+                                  : null,
+                            ),
                           ),
-                        ),
+                          if (!_isEditing) ...[
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 74,
+                              height: 56,
+                              child: CustomButton(
+                                text: 'Auto',
+                                onPressed: _autoSku,
+                                isLoading: _generatingSku,
+                                isOutlined: true,
+                                minWidth: 64,
+                                minHeight: 56,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      CustomTextField(
+                        controller: _barcode,
+                        labelText: 'Barcode',
+                        hintText: 'Optional',
+                        icon: Icons.barcode_reader,
+                        isRequired: false,
+                        validator: (_) => null,
+                      ),
+                      const SizedBox(height: 14),
+                      _CategoryDropdown(
+                        value: _categoryId,
+                        onChanged: (id) => setState(() => _categoryId = id),
+                      ),
+                      const SizedBox(height: 14),
+                      CustomTextField(
+                        controller: _brand,
+                        labelText: 'Brand',
+                        hintText: 'Optional',
+                        icon: Icons.sell_outlined,
+                        isRequired: false,
+                        validator: (_) => null,
+                      ),
+                      const SizedBox(height: 14),
+                      _UnitDropdown(
+                        value: _unitId,
+                        onChanged: (id) => setState(() => _unitId = id),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _FormSection(
+                    title: 'Preferred supplier',
+                    subtitle: _suppliers.isEmpty
+                        ? 'Optional. Add a supplier for quicker purchasing later.'
+                        : 'Optional. Select an existing supplier or type a new one.',
+                    children: [
+                      SupplierFields(
+                        suppliers: _suppliers,
+                        initialName: _supplierName,
+                        initialPhone: _supplierPhone,
+                        onChanged: (value) {
+                          _supplierName = value.name;
+                          _supplierPhone = value.phone;
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _FormSection(
+                    title: 'Sales & stock settings',
+                    subtitle:
+                        'Inventory quantity and average cost are maintained from purchases.',
+                    children: [
+                      if (_isEditing) ...[
+                        _StockSummary(product: widget.product!),
+                        const SizedBox(height: 14),
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  CustomTextField(
-                    controller: _barcode,
-                    labelText: 'Barcode',
-                    hintText: 'Optional',
-                    icon: Icons.barcode_reader,
-                    isRequired: false,
-                    validator: (_) => null,
-                  ),
-                  const SizedBox(height: 14),
-                  _CategoryDropdown(
-                    value: _categoryId,
-                    onChanged: (id) => setState(() => _categoryId = id),
-                  ),
-                  const SizedBox(height: 14),
-                  CustomTextField(
-                    controller: _brand,
-                    labelText: 'Brand',
-                    hintText: 'Optional',
-                    icon: Icons.sell_outlined,
-                    isRequired: false,
-                    validator: (_) => null,
-                  ),
-                  const SizedBox(height: 14),
-                  _UnitDropdown(
-                    value: _unitId,
-                    onChanged: (id) => setState(() => _unitId = id),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: _purchase,
-                          labelText: _isEditing
-                              ? 'Average cost'
-                              : 'Purchase price',
-                          hintText: '0.00',
-                          icon: Icons.payments_outlined,
-                          keyboardType: TextInputType.number,
-                          readOnly: _isEditing,
-                          validator: (_) => null,
-                          isRequired: false,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: CustomTextField(
-                          controller: _selling,
-                          labelText: 'Selling price',
-                          hintText: '0.00',
-                          icon: Icons.local_offer_outlined,
-                          keyboardType: TextInputType.number,
-                          validator: (_) => null,
-                          isRequired: false,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      if (!_isEditing) ...[
-                        Expanded(
-                          child: CustomTextField(
-                            controller: _opening,
-                            labelText: 'Opening stock',
-                            hintText: '0',
-                            icon: Icons.inventory_outlined,
-                            keyboardType: TextInputType.number,
-                            validator: (_) => null,
-                            isRequired: false,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CustomTextField(
+                              controller: _selling,
+                              labelText: 'Selling price',
+                              hintText: '0.00',
+                              icon: Icons.local_offer_outlined,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              validator: (value) {
+                                final parsed = double.tryParse(
+                                  value?.trim() ?? '',
+                                );
+                                return parsed != null && parsed < 0
+                                    ? 'Cannot be negative'
+                                    : null;
+                              },
+                              isRequired: false,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: CustomTextField(
-                          controller: _minStock,
-                          labelText: 'Min stock level',
-                          hintText: '0',
-                          icon: Icons.notifications_active_outlined,
-                          keyboardType: TextInputType.number,
-                          validator: (_) => null,
-                          isRequired: false,
-                        ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: CustomTextField(
+                              controller: _minStock,
+                              labelText: 'Low-stock alert',
+                              hintText: '0',
+                              icon: Icons.notifications_active_outlined,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              validator: (value) {
+                                final parsed = double.tryParse(
+                                  value?.trim() ?? '',
+                                );
+                                return parsed != null && parsed < 0
+                                    ? 'Cannot be negative'
+                                    : null;
+                              },
+                              isRequired: false,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      _SwitchRow(
+                        label: 'Taxable',
+                        subtitle: 'Apply tax when selling this product',
+                        value: _taxable,
+                        onChanged: (v) => setState(() => _taxable = v),
+                      ),
+                      _SwitchRow(
+                        label: 'Active',
+                        subtitle:
+                            'Allow this product in new sales and purchases',
+                        value: _active,
+                        onChanged: (v) => setState(() => _active = v),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  _SwitchRow(
-                    label: 'Taxable',
-                    value: _taxable,
-                    onChanged: (v) => setState(() => _taxable = v),
-                  ),
-                  _SwitchRow(
-                    label: 'Track batches & expiry',
-                    value: _tracksBatches,
-                    onChanged: (v) => setState(() => _tracksBatches = v),
-                  ),
-                  _SwitchRow(
-                    label: 'Active',
-                    value: _active,
-                    onChanged: (v) => setState(() => _active = v),
-                  ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   BlocBuilder<ProductBloc, ProductState>(
                     builder: (context, state) => CustomButton(
-                      text: _isEditing ? 'Save Changes' : 'Add Product',
+                      text: _isEditing ? 'Save Changes' : 'Create Product',
                       icon: _isEditing
                           ? Icons.save_outlined
                           : Icons.check_circle_outline,
@@ -446,42 +475,108 @@ class _ProductFormState extends State<_ProductForm> {
   }
 }
 
-// ignore: unused_element  // image section temporarily disabled
-class _ImagePicker extends StatelessWidget {
-  const _ImagePicker({required this.imageUrl, required this.onTap});
+class _FormSection extends StatelessWidget {
+  const _FormSection({
+    required this.title,
+    required this.subtitle,
+    required this.children,
+  });
 
-  final String? imageUrl;
-  final VoidCallback onTap;
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    Widget child;
-    if (imageUrl != null && imageUrl!.isNotEmpty) {
-      child = Image.network(imageUrl!, fit: BoxFit.cover);
-    } else {
-      child = const Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.add_a_photo_outlined, color: AppColors.muted, size: 30),
-          SizedBox(height: 6),
-          Text('Add photo', style: TextStyle(color: AppColors.textSecondary)),
-        ],
-      );
-    }
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 130,
-        width: 130,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: child,
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: textTheme.bodyTextLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: textTheme.bodyTextSmall?.copyWith(
+              color: AppColors.textSecondary,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _StockSummary extends StatelessWidget {
+  const _StockSummary({required this.product});
+
+  final ProductEntity product;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.inventory_2_outlined, color: AppColors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _StockMetric(
+              label: 'Current stock',
+              value: _quantity(product.currentStock),
+            ),
+          ),
+          Container(width: 1, height: 34, color: AppColors.divider),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _StockMetric(
+              label: 'Average cost',
+              value: formatCurrency(product.purchasePrice),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StockMetric extends StatelessWidget {
+  const _StockMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+        ),
+        const SizedBox(height: 2),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ],
     );
   }
 }
@@ -552,26 +647,47 @@ class _UnitDropdown extends StatelessWidget {
 class _SwitchRow extends StatelessWidget {
   const _SwitchRow({
     required this.label,
+    required this.subtitle,
     required this.value,
     required this.onChanged,
   });
 
   final String label;
+  final String subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: KoshvioTheme.getTextTheme(
-                context,
-              ).bodyTextMedium?.copyWith(fontWeight: FontWeight.w500),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: textTheme.bodyTextMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: textTheme.bodyTextSmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
           CustomSwitchWidget(value: value, onChanged: onChanged),
@@ -580,3 +696,7 @@ class _SwitchRow extends StatelessWidget {
     );
   }
 }
+
+String _quantity(double value) => value == value.roundToDouble()
+    ? value.toInt().toString()
+    : value.toStringAsFixed(2);

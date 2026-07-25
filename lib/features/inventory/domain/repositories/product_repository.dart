@@ -25,20 +25,6 @@ abstract class ProductRepository {
     File? image,
   });
 
-  Future<Either<Failure, void>> restockProduct({
-    required String productId,
-    required double quantity,
-    required double unitCost,
-    String? note,
-  });
-
-  Future<Either<Failure, void>> sellProduct({
-    required String productId,
-    required double quantity,
-    required double unitSellingPrice,
-    String? note,
-  });
-
   /// Soft delete.
   Future<Either<Failure, void>> archiveProduct(String productId);
 

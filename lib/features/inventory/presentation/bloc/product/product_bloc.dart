@@ -15,9 +15,11 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     on<SearchProductsChanged>(_onSearch);
     on<ProductCategoryFilterChanged>(_onCategoryFilter);
     on<ProductStockFilterChanged>(_onStockFilter);
+    on<ProductArchivedFilterChanged>(_onArchivedFilter);
     on<AddProductRequested>(_onAdd);
     on<EditProductRequested>(_onEdit);
     on<ArchiveProductRequested>(_onArchive);
+    on<RestoreProductRequested>(_onRestore);
   }
 
   bool _isSearching(ProductFilter filter) =>
@@ -125,6 +127,15 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     await _fetch(filter.copyWith(stockFilter: e.stockFilter), emit);
   }
 
+  Future<void> _onArchivedFilter(
+    ProductArchivedFilterChanged e,
+    Emitter<ProductState> emit,
+  ) async {
+    final filter = state.filter;
+    if (filter == null) return;
+    await _fetch(filter.copyWith(archivedOnly: e.archivedOnly), emit);
+  }
+
   Future<void> _onAdd(AddProductRequested e, Emitter<ProductState> emit) async {
     emit(state.copyWith(status: ProductStatus.saving));
     final result = await repository.addProduct(e.product, image: e.image);
@@ -169,6 +180,29 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     await result.fold(
       (f) async => emit(
         state.copyWith(status: ProductStatus.failure, errorMessage: f.message),
+      ),
+      (_) async {
+        if (state.filter != null) {
+          await _fetch(state.filter!, emit);
+        } else {
+          emit(state.copyWith(status: ProductStatus.saved));
+        }
+      },
+    );
+  }
+
+  Future<void> _onRestore(
+    RestoreProductRequested e,
+    Emitter<ProductState> emit,
+  ) async {
+    emit(state.copyWith(status: ProductStatus.saving));
+    final result = await repository.restoreProduct(e.productId);
+    await result.fold(
+      (failure) async => emit(
+        state.copyWith(
+          status: ProductStatus.failure,
+          errorMessage: failure.message,
+        ),
       ),
       (_) async {
         if (state.filter != null) {

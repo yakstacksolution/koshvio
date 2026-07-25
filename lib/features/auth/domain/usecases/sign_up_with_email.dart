@@ -12,7 +12,11 @@ class SignUpWithEmail extends UseCase<UserEntity, SignUpParams> {
   @override
   Future<Either<Failure, UserEntity>> call(SignUpParams params) {
     return repository.signUpWithEmail(
-        params.email, params.password, params.fullName, params.userType);
+      params.email,
+      params.password,
+      params.fullName,
+      params.userType,
+    );
   }
 }
 

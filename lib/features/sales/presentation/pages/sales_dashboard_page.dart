@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../injection_container.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
@@ -697,23 +698,32 @@ class _SalesRecordList extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
     final children = <Widget>[];
+    final orderedSales = List<SaleEntity>.of(sales)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     String? previousGroup;
-    for (final sale in sales) {
+    for (final sale in orderedSales) {
       final group = _dayLabel(sale.createdAt);
       if (group != previousGroup) {
         children.add(
           Padding(
             padding: EdgeInsets.only(
               top: previousGroup == null ? 0 : 14,
-              bottom: 7,
-              left: 2,
+              bottom: 8,
             ),
-            child: Text(
-              group,
-              style: textTheme.bodyTextSmall?.copyWith(
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Row(
+              children: [
+                Text(
+                  group,
+                  style: textTheme.bodyTextMedium?.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Divider(height: 1, color: AppColors.border),
+                ),
+              ],
             ),
           ),
         );
@@ -865,8 +875,7 @@ String _dayLabel(DateTime value) {
   final difference = today.difference(day).inDays;
   if (difference == 0) return 'Today';
   if (difference == 1) return 'Yesterday';
-  return '${date.year}-${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
+  return formatShortDate(date);
 }
 
 String _shortTime(DateTime value) {

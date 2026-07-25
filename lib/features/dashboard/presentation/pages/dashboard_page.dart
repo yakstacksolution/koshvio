@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/network/sync_cubit.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/sync_status_banner.dart';
+import '../../../../injection_container.dart';
+import '../../../inventory/domain/services/stock_reconciler.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../auth/presentation/pages/login_page.dart';
@@ -129,6 +133,15 @@ class _DashboardPageState extends State<DashboardPage>
             }
           },
         ),
+        // On reconnect, re-derive product stock from the movement ledger to
+        // repair any drift from offline writes (best-effort, non-destructive).
+        BlocListener<SyncCubit, SyncState>(
+          listenWhen: (previous, current) => !previous.online && current.online,
+          listener: (context, _) {
+            final shopId = context.read<ShopBloc>().state.activeShopId;
+            if (shopId != null) sl<StockReconciler>().reconcile(shopId);
+          },
+        ),
       ],
       child: BlocBuilder<ShopBloc, ShopState>(
         builder: (context, shopState) {
@@ -138,18 +151,27 @@ class _DashboardPageState extends State<DashboardPage>
           }
           return Scaffold(
             backgroundColor: AppColors.background,
-            // Rebuild the entire tab tree (and every shop-scoped bloc) when the
-            // active shop changes, so all data is refreshed for the new shop.
-            body: PageView(
-              key: ValueKey(activeShop?.id),
-              controller: _pageController,
-              physics: const NeverScrollableScrollPhysics(),
-              onPageChanged: (index) {
-                if (index != _currentIndex) {
-                  setState(() => _currentIndex = index);
-                }
-              },
-              children: _tabs,
+            body: Column(
+              children: [
+                // Offline / syncing status strip; collapses to nothing when
+                // everything is synced (it manages its own top safe-area).
+                const SyncStatusBanner(),
+                // Rebuild the entire tab tree (and every shop-scoped bloc) when
+                // the active shop changes, so all data is refreshed per shop.
+                Expanded(
+                  child: PageView(
+                    key: ValueKey(activeShop?.id),
+                    controller: _pageController,
+                    physics: const NeverScrollableScrollPhysics(),
+                    onPageChanged: (index) {
+                      if (index != _currentIndex) {
+                        setState(() => _currentIndex = index);
+                      }
+                    },
+                    children: _tabs,
+                  ),
+                ),
+              ],
             ),
             bottomNavigationBar: RepaintBoundary(
               child: KoshvioBottomNavBar(

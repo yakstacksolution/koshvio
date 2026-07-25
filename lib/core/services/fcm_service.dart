@@ -124,12 +124,14 @@ class FcmService {
     return _deviceId!;
   }
 
-  DocumentReference<Map<String, dynamic>> _tokenDoc(String uid, String device) =>
-      firestore
-          .collection('users')
-          .doc(uid)
-          .collection('fcm_tokens')
-          .doc(device);
+  DocumentReference<Map<String, dynamic>> _tokenDoc(
+    String uid,
+    String device,
+  ) => firestore
+      .collection('users')
+      .doc(uid)
+      .collection('fcm_tokens')
+      .doc(device);
 
   /// Registers this device's FCM token under the signed-in user and keeps it
   /// fresh via [FirebaseMessaging.onTokenRefresh].

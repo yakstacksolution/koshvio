@@ -92,6 +92,13 @@ class MemberEntity extends Equatable {
       effectivePermissions.contains(permission);
 
   @override
-  List<Object?> get props =>
-      [uid, name, email, photoUrl, role, permissions, active];
+  List<Object?> get props => [
+    uid,
+    name,
+    email,
+    photoUrl,
+    role,
+    permissions,
+    active,
+  ];
 }

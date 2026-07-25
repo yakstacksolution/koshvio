@@ -69,46 +69,6 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
-  Future<Either<Failure, void>> restockProduct({
-    required String productId,
-    required double quantity,
-    required double unitCost,
-    String? note,
-  }) async {
-    try {
-      await remoteDataSource.restockProduct(
-        productId: productId,
-        quantity: quantity,
-        unitCost: unitCost,
-        note: note,
-      );
-      return const Right(null);
-    } catch (e) {
-      return Left(ServerFailure(_msg(e)));
-    }
-  }
-
-  @override
-  Future<Either<Failure, void>> sellProduct({
-    required String productId,
-    required double quantity,
-    required double unitSellingPrice,
-    String? note,
-  }) async {
-    try {
-      await remoteDataSource.sellProduct(
-        productId: productId,
-        quantity: quantity,
-        unitSellingPrice: unitSellingPrice,
-        note: note,
-      );
-      return const Right(null);
-    } catch (e) {
-      return Left(ServerFailure(_msg(e)));
-    }
-  }
-
-  @override
   Future<Either<Failure, void>> archiveProduct(String productId) async {
     try {
       await remoteDataSource.archiveProduct(productId);

@@ -9,6 +9,8 @@ import '../../../../injection_container.dart';
 import '../../../inventory/domain/entities/product_entity.dart';
 import '../../../../core/pagination/paginated.dart';
 import '../../../inventory/domain/repositories/product_repository.dart';
+import '../../../purchases/domain/entities/purchase_entity.dart';
+import '../../../purchases/domain/repositories/purchase_repository.dart';
 import '../../../sales/domain/entities/sale_entity.dart';
 import '../../../sales/domain/repositories/sales_repository.dart';
 import '../../../shop/domain/entities/shop_entity.dart';
@@ -78,6 +80,7 @@ class _ReportsViewState extends State<_ReportsView> {
   int _selectedYear = DateTime.now().year;
   List<SaleEntity> _sales = const [];
   List<ProductEntity> _products = const [];
+  List<PurchaseEntity> _purchases = const [];
   bool _loading = true;
   String? _error;
 
@@ -150,12 +153,12 @@ class _ReportsViewState extends State<_ReportsView> {
   // Every mutation point below invalidates the cache via `_invalidate()`.
   ReportAnalytics? _analyticsCache;
 
-  ReportAnalytics get _analytics =>
-      _analyticsCache ??= ReportAnalytics.build(
-        sales: _sales,
-        products: _products,
-        range: _range,
-      );
+  ReportAnalytics get _analytics => _analyticsCache ??= ReportAnalytics.build(
+    sales: _sales,
+    products: _products,
+    range: _range,
+    purchases: _purchases,
+  );
 
   void _invalidate() => _analyticsCache = null;
 
@@ -196,10 +199,15 @@ class _ReportsViewState extends State<_ReportsView> {
       ProductFilter(shopId: widget.shop.id),
       page: const PageQuery(limit: 100000),
     );
+    final purchaseResult = await sl<PurchaseRepository>().getPurchases(
+      widget.shop.id,
+      page: const PageQuery(limit: 100000),
+    );
     if (!mounted) return;
 
     var sales = <SaleEntity>[];
     var products = <ProductEntity>[];
+    var purchases = <PurchaseEntity>[];
     String? error;
     salesResult.fold(
       (failure) => error = failure.message,
@@ -209,9 +217,14 @@ class _ReportsViewState extends State<_ReportsView> {
       (failure) => error ??= failure.message,
       (value) => products = value.items,
     );
+    purchaseResult.fold(
+      (failure) => error ??= failure.message,
+      (value) => purchases = value.items,
+    );
     setState(() {
       _sales = sales;
       _products = products;
+      _purchases = purchases;
       _error = error;
       _loading = false;
       _invalidate();
@@ -316,8 +329,7 @@ class _ReportsViewState extends State<_ReportsView> {
             year: _selectedYear,
             month: _period == _ReportPeriod.year ? 0 : _selectedMonth,
             active:
-                _period == _ReportPeriod.month ||
-                _period == _ReportPeriod.year,
+                _period == _ReportPeriod.month || _period == _ReportPeriod.year,
             onChanged: _onMonthYearChanged,
           ),
           const SizedBox(height: 16),
@@ -544,8 +556,7 @@ class _MonthYearFilter extends StatelessWidget {
               for (var m = 1; m <= 12; m++)
                 DropdownMenuItem(value: m, child: Text(_monthNames[m - 1])),
             ],
-            onChanged: (value) =>
-                onChanged(year: safeYear, month: value ?? 0),
+            onChanged: (value) => onChanged(year: safeYear, month: value ?? 0),
           ),
           const SizedBox(width: 8),
           _FilterDropdown<int>(
@@ -856,6 +867,15 @@ class _KpiGrid extends StatelessWidget {
                 value: _quantity(analytics.unitsSold),
                 icon: Icons.shopping_bag_outlined,
                 color: const Color(0xFF7C3AED),
+              ),
+            ),
+            SizedBox(
+              width: width,
+              child: _KpiCard(
+                label: 'Stock-in (${analytics.purchaseOrders})',
+                value: formatCurrency(analytics.purchaseCost),
+                icon: Icons.local_shipping_outlined,
+                color: const Color(0xFF0F766E),
               ),
             ),
           ],

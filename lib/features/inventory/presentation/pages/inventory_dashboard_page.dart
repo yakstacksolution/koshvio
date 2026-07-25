@@ -3,16 +3,22 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
+import '../../../../core/pagination/paginated.dart';
 import '../../../../injection_container.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
 import '../../domain/entities/product_entity.dart';
+import '../../domain/entities/stock_movement_entity.dart';
+import '../../domain/repositories/inventory_ledger_repository.dart';
 import '../bloc/inventory_refresh_cubit.dart';
 import '../bloc/product/product_bloc.dart';
 import '../bloc/product/product_event.dart';
 import '../bloc/product/product_state.dart';
+import '../../../purchases/presentation/pages/purchases_page.dart';
+import '../../../purchases/domain/repositories/purchase_repository.dart';
 import '../inventory_context.dart';
 import 'product_list_page.dart';
+import 'stock_movement_page.dart';
 
 class InventoryDashboardPage extends StatelessWidget {
   const InventoryDashboardPage({super.key});
@@ -66,6 +72,15 @@ class _DashboardView extends StatelessWidget {
         elevation: 0,
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
+        actions: [
+          IconButton(
+            tooltip: 'Purchases (stock-in)',
+            icon: const Icon(Icons.local_shipping_outlined),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const PurchasesPage())),
+          ),
+        ],
       ),
       body: BlocListener<InventoryRefreshCubit, InventoryRefreshState>(
         bloc: sl<InventoryRefreshCubit>(),
@@ -93,6 +108,8 @@ class _DashboardView extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   _KpiGrid(state: state),
+                  const SizedBox(height: 16),
+                  _RecentMovements(shopId: ctx.shopId),
                   const SizedBox(height: 24),
                   Text(
                     'MANAGE',
@@ -108,6 +125,18 @@ class _DashboardView extends StatelessWidget {
                     title: 'Products',
                     subtitle: '${state.products.length} items',
                     onTap: () => _push(context, const ProductListPage()),
+                  ),
+                  _ActionTile(
+                    icon: Icons.local_shipping_outlined,
+                    title: 'Purchases',
+                    subtitle: 'Drafts, posted stock-in, returns & payments',
+                    onTap: () => _push(context, const PurchasesPage()),
+                  ),
+                  _ActionTile(
+                    icon: Icons.history_rounded,
+                    title: 'Stock movements',
+                    subtitle: 'Audited inventory ledger',
+                    onTap: () => _push(context, const StockMovementPage()),
                   ),
                   _ActionTile(
                     icon: Icons.warning_amber_rounded,
@@ -144,6 +173,137 @@ class _DashboardView extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 }
+
+class _RecentMovements extends StatefulWidget {
+  const _RecentMovements({required this.shopId});
+
+  final String shopId;
+
+  @override
+  State<_RecentMovements> createState() => _RecentMovementsState();
+}
+
+class _RecentMovementsState extends State<_RecentMovements> {
+  List<StockMovementEntity> _movements = const [];
+  int _drafts = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final result = await sl<InventoryLedgerRepository>().getMovements(
+      shopId: widget.shopId,
+      limit: 3,
+    );
+    final purchases = await sl<PurchaseRepository>().getPurchases(
+      widget.shopId,
+      page: const PageQuery(limit: 100),
+    );
+    if (!mounted) return;
+    result.fold((_) {}, (movements) => setState(() => _movements = movements));
+    purchases.fold(
+      (_) {},
+      (page) => setState(
+        () => _drafts = page.items.where((p) => p.status == 'draft').length,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_movements.isEmpty && _drafts == 0) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'RECENT MOVEMENTS',
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 10,
+              letterSpacing: 0.7,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (_drafts > 0) ...[
+            Row(
+              children: [
+                const Icon(
+                  Icons.edit_note_rounded,
+                  size: 18,
+                  color: AppColors.warning,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '$_drafts pending purchase draft${_drafts == 1 ? '' : 's'}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            if (_movements.isNotEmpty)
+              const Divider(height: 20, color: AppColors.border),
+          ],
+          for (var index = 0; index < _movements.length; index++) ...[
+            Row(
+              children: [
+                Icon(
+                  _movements[index].quantityDelta >= 0
+                      ? Icons.add_circle_outline
+                      : Icons.remove_circle_outline,
+                  size: 18,
+                  color: _movements[index].quantityDelta >= 0
+                      ? AppColors.success
+                      : AppColors.danger,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _movementLabel(_movements[index].type),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Text(
+                  '${_movements[index].quantityDelta >= 0 ? '+' : ''}'
+                  '${_quantity(_movements[index].quantityDelta)}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            if (index != _movements.length - 1)
+              const Divider(height: 18, color: AppColors.border),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+String _movementLabel(StockMovementType type) => switch (type) {
+  StockMovementType.purchasePost => 'Purchase posted',
+  StockMovementType.purchaseVoid => 'Purchase voided',
+  StockMovementType.purchaseReturn => 'Purchase return',
+  StockMovementType.sale => 'Sale',
+  StockMovementType.saleVoid => 'Sale voided',
+  StockMovementType.adjustmentGain => 'Stock count gain',
+  StockMovementType.adjustmentLoss => 'Stock count loss',
+  StockMovementType.openingStock => 'Opening stock',
+};
+
+String _quantity(double value) => value == value.roundToDouble()
+    ? value.toInt().toString()
+    : value.toStringAsFixed(2);
 
 class _KpiGrid extends StatelessWidget {
   const _KpiGrid({required this.state});

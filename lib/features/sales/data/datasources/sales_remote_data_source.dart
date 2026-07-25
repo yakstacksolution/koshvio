@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/pagination/paginated.dart';
+import '../../../../core/network/connectivity_service.dart';
+import '../../../../core/utils/clock.dart';
 import '../../../inventory/domain/services/inventory_costing.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../../domain/services/sale_calculator.dart';
@@ -19,10 +23,15 @@ abstract class SalesRemoteDataSource {
 }
 
 class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
-  SalesRemoteDataSourceImpl({required this.firestore, required this.auth});
+  SalesRemoteDataSourceImpl({
+    required this.firestore,
+    required this.auth,
+    required this.connectivity,
+  });
 
   final FirebaseFirestore firestore;
   final FirebaseAuth auth;
+  final ConnectivityService connectivity;
 
   CollectionReference<Map<String, dynamic>> get _sales =>
       firestore.collection('sales');
@@ -52,6 +61,9 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
 
   @override
   Future<SaleModel> createSale(CreateSaleRequest request) async {
+    if (!await connectivity.isOnline) {
+      throw Exception('Connect to the internet before posting a sale');
+    }
     final userId = auth.currentUser?.uid;
     if (userId == null) throw Exception('Please log in first');
     if (request.items.isEmpty) throw Exception('Add at least one product');
@@ -64,17 +76,23 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
     final saleNumber =
         'SALE-${DateTime.now().millisecondsSinceEpoch}-${saleRef.id.substring(0, 4).toUpperCase()}';
     final createdAt = DateTime.now();
+    final createdTs = nowTs();
     late SaleModel createdSale;
 
-    await firestore.runTransaction((transaction) async {
-      final productSnapshots =
-          <String, DocumentSnapshot<Map<String, dynamic>>>{};
-      for (final item in request.items) {
-        productSnapshots[item.productId] = await transaction.get(
-          _products.doc(item.productId),
-        );
-      }
+    // Offline-safe: read the affected products (served from cache when the
+    // device is offline), compute stock locally, then queue every write in a
+    // single batch. batch.commit() updates the local cache immediately and
+    // flushes to the server atomically on reconnect; we do not await it because
+    // offline that Future never completes until sync.
+    final productSnapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+    for (final item in request.items) {
+      productSnapshots[item.productId] = await _products
+          .doc(item.productId)
+          .get();
+    }
 
+    final batch = firestore.batch();
+    {
       var resolvedBusinessId = request.businessId.trim();
       final stockResults = <String, InventorySaleCost>{};
       final calculationInputs = <SaleCalculationInput>[];
@@ -141,7 +159,7 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
             (stockBefore * stockResult.averageUnitCost);
         final minStock = (product['min_stock_level'] as num?)?.toDouble() ?? 0;
 
-        transaction.update(_products.doc(input.productId), {
+        batch.update(_products.doc(input.productId), {
           if (resolvedBusinessId.isNotEmpty &&
               product['business_id'] != resolvedBusinessId)
             'business_id': resolvedBusinessId,
@@ -150,11 +168,11 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
           'is_low_stock':
               stockResult.quantity > 0 && stockResult.quantity <= minStock,
           'is_out_of_stock': stockResult.quantity <= 0,
-          'updated_at': FieldValue.serverTimestamp(),
+          'updated_at': createdTs,
         });
 
         final movementRef = _movements.doc();
-        transaction.set(movementRef, {
+        batch.set(movementRef, {
           'business_id': resolvedBusinessId,
           'shop_id': request.shopId,
           'product_id': input.productId,
@@ -173,7 +191,7 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
           'revenue': line.netSales,
           'gross_profit': line.grossProfit,
           'created_by': userId,
-          'created_at': FieldValue.serverTimestamp(),
+          'created_at': createdTs,
         });
 
         saleItems.add(
@@ -221,10 +239,11 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
         'customer_phone': _clean(request.customerPhone),
         'note': _clean(request.note),
         'created_by': userId,
-        'created_at': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
+        'created_at': createdTs,
+        'updated_at': createdTs,
+        'synced_at': FieldValue.serverTimestamp(),
       };
-      transaction.set(saleRef, saleData);
+      batch.set(saleRef, saleData);
 
       createdSale = SaleModel(
         id: saleRef.id,
@@ -250,7 +269,11 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
         createdBy: userId,
         createdAt: createdAt,
       );
-    });
+    }
+
+    // Fire-and-forget: offline this never completes until reconnect, so we must
+    // not await it. The local cache already reflects the batch synchronously.
+    unawaited(batch.commit());
 
     return createdSale;
   }
@@ -261,34 +284,40 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
     required double amount,
     required String method,
   }) async {
+    if (!await connectivity.isOnline) {
+      throw Exception('Connect to the internet before recording a payment');
+    }
     final userId = auth.currentUser?.uid;
     if (userId == null) throw Exception('Please log in first');
     if (!amount.isFinite || amount <= 0) {
       throw Exception('Payment amount must be greater than zero');
     }
 
+    // Offline-safe: read the sale from cache, validate locally, then queue a
+    // single-doc update (arrayUnion queues offline fine). Not awaited — see
+    // createSale.
     final saleRef = _sales.doc(saleId);
-    await firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(saleRef);
-      if (!snapshot.exists) throw Exception('Sale not found');
-      final sale = snapshot.data()!;
-      if (sale['status'] == 'voided') {
-        throw Exception('Payments cannot be added to a voided sale');
-      }
-      final total = (sale['total_amount'] as num?)?.toDouble() ?? 0;
-      final paidBefore = (sale['paid_amount'] as num?)?.toDouble() ?? 0;
-      final paidAfter = paidBefore + amount;
-      if (paidAfter > total + 0.0000001) {
-        final balance = total - paidBefore;
-        throw Exception(
-          'Payment cannot exceed the balance of ${balance.toStringAsFixed(2)}',
-        );
-      }
-      final balanceAfter = (total - paidAfter).abs() < 0.0000001
-          ? 0.0
-          : total - paidAfter;
+    final snapshot = await saleRef.get();
+    if (!snapshot.exists) throw Exception('Sale not found');
+    final sale = snapshot.data()!;
+    if (sale['status'] == 'voided') {
+      throw Exception('Payments cannot be added to a voided sale');
+    }
+    final total = (sale['total_amount'] as num?)?.toDouble() ?? 0;
+    final paidBefore = (sale['paid_amount'] as num?)?.toDouble() ?? 0;
+    final paidAfter = paidBefore + amount;
+    if (paidAfter > total + 0.0000001) {
+      final balance = total - paidBefore;
+      throw Exception(
+        'Payment cannot exceed the balance of ${balance.toStringAsFixed(2)}',
+      );
+    }
+    final balanceAfter = (total - paidAfter).abs() < 0.0000001
+        ? 0.0
+        : total - paidAfter;
 
-      transaction.update(saleRef, {
+    unawaited(
+      saleRef.update({
         'paid_amount': paidAfter,
         'balance_due': balanceAfter,
         'payment_status': balanceAfter == 0 ? 'paid' : 'partial',
@@ -300,35 +329,40 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
             'recorded_at': Timestamp.now(),
           },
         ]),
-        'updated_at': FieldValue.serverTimestamp(),
-      });
-    });
+        'updated_at': nowTs(),
+      }),
+    );
   }
 
   @override
   Future<void> voidSale(String saleId) async {
+    if (!await connectivity.isOnline) {
+      throw Exception('Connect to the internet before voiding a sale');
+    }
     final userId = auth.currentUser?.uid;
     if (userId == null) throw Exception('Please log in first');
     final saleRef = _sales.doc(saleId);
+    final voidedTs = nowTs();
 
-    await firestore.runTransaction((transaction) async {
-      final saleSnapshot = await transaction.get(saleRef);
-      if (!saleSnapshot.exists) throw Exception('Sale not found');
-      final sale = saleSnapshot.data()!;
-      if (sale['status'] == 'voided') throw Exception('Sale is already voided');
+    // Offline-safe: read sale + products from cache, then batch the reversals.
+    final saleSnapshot = await saleRef.get();
+    if (!saleSnapshot.exists) throw Exception('Sale not found');
+    final sale = saleSnapshot.data()!;
+    if (sale['status'] == 'voided') throw Exception('Sale is already voided');
 
-      final items = (sale['items'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(SaleItemModel.fromMap)
-          .toList();
-      final productSnapshots =
-          <String, DocumentSnapshot<Map<String, dynamic>>>{};
-      for (final item in items) {
-        productSnapshots[item.productId] = await transaction.get(
-          _products.doc(item.productId),
-        );
-      }
+    final items = (sale['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(SaleItemModel.fromMap)
+        .toList();
+    final productSnapshots = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+    for (final item in items) {
+      productSnapshots[item.productId] = await _products
+          .doc(item.productId)
+          .get();
+    }
 
+    final batch = firestore.batch();
+    {
       for (final item in items) {
         final snapshot = productSnapshots[item.productId]!;
         if (!snapshot.exists) {
@@ -351,16 +385,16 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
         );
         final minStock = (product['min_stock_level'] as num?)?.toDouble() ?? 0;
 
-        transaction.update(_products.doc(item.productId), {
+        batch.update(_products.doc(item.productId), {
           'current_stock': restored.quantity,
           'purchase_price': restored.averageUnitCost,
           'inventory_value': restored.inventoryValue,
           'is_low_stock':
               restored.quantity > 0 && restored.quantity <= minStock,
           'is_out_of_stock': false,
-          'updated_at': FieldValue.serverTimestamp(),
+          'updated_at': voidedTs,
         });
-        transaction.set(_movements.doc(), {
+        batch.set(_movements.doc(), {
           'business_id': sale['business_id'],
           'shop_id': sale['shop_id'],
           'product_id': item.productId,
@@ -378,17 +412,19 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
           'revenue': -item.netSales,
           'gross_profit': -item.grossProfit,
           'created_by': userId,
-          'created_at': FieldValue.serverTimestamp(),
+          'created_at': voidedTs,
         });
       }
 
-      transaction.update(saleRef, {
+      batch.update(saleRef, {
         'status': 'voided',
         'voided_by': userId,
-        'voided_at': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
+        'voided_at': voidedTs,
+        'updated_at': voidedTs,
       });
-    });
+    }
+
+    unawaited(batch.commit());
   }
 
   String? _clean(String? value) {

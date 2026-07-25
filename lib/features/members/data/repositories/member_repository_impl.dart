@@ -14,7 +14,8 @@ class MemberRepositoryImpl implements MemberRepository {
 
   @override
   Future<Either<Failure, List<MemberEntity>>> getMembers(
-      String businessId) async {
+    String businessId,
+  ) async {
     try {
       return Right(await remoteDataSource.getMembers(businessId));
     } catch (e) {

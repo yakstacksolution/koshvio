@@ -4,18 +4,24 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/confirm_action_dialog.dart';
 import '../../../../injection_container.dart';
 import '../../../members/domain/entities/member_entity.dart';
+import '../../../purchases/domain/entities/purchase_entity.dart';
+import '../../../purchases/presentation/pages/new_purchase_page.dart';
+import '../../../sales/presentation/bloc/sales_bloc.dart';
+import '../../../sales/presentation/pages/new_sale_page.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../domain/entities/product_entity.dart';
 import '../bloc/inventory_refresh_cubit.dart';
 import '../bloc/product/product_bloc.dart';
 import '../bloc/product/product_event.dart';
 import '../bloc/product/product_state.dart';
-import '../widgets/stock_action_sheet.dart';
 import '../widgets/stock_status_badge.dart';
 import 'add_edit_product_page.dart';
+import 'stock_adjustment_page.dart';
+import 'stock_movement_page.dart';
 
 class ProductDetailPage extends StatelessWidget {
   const ProductDetailPage({super.key, required this.product});
@@ -38,8 +44,6 @@ class _DetailView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = KoshvioTheme.getTextTheme(context);
-    final hasImage = product.imageUrl != null && product.imageUrl!.isNotEmpty;
     final activeShop = context.watch<ShopBloc>().state.activeShop;
     final canManageProducts =
         activeShop?.can(MemberPermission.manageProducts) ?? true;
@@ -57,7 +61,11 @@ class _DetailView extends StatelessWidget {
         } else if (state.status == ProductStatus.loaded ||
             state.status == ProductStatus.saved) {
           sl<InventoryRefreshCubit>().productsChanged(product.shopId);
-          AppUtils.showSnackBar(context, MsgType.success, 'Product archived');
+          AppUtils.showSnackBar(
+            context,
+            MsgType.success,
+            product.archived ? 'Product restored' : 'Product archived',
+          );
           Navigator.of(context).pop(true);
         }
       },
@@ -90,109 +98,102 @@ class _DetailView extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Center(
-                child: Container(
-                  width: 120,
-                  height: 120,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: hasImage
-                      ? Image.network(
-                          product.imageUrl!,
-                          fit: BoxFit.cover,
-                          cacheWidth: 720,
-                        )
-                      : const Icon(
-                          Icons.inventory_2_outlined,
-                          size: 44,
-                          color: AppColors.primaryDark,
-                        ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Center(
-                child: Text(
-                  product.name,
-                  style: textTheme.headingSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Center(child: StockStatusBadge(status: product.stockStatus)),
-              const SizedBox(height: 20),
-              _InfoCard(
-                rows: [
-                  ('Current stock', product.currentStock.toStringAsFixed(0)),
-                  ('Min stock level', product.minStockLevel.toStringAsFixed(0)),
-                  ('SKU', product.sku),
-                  if (product.barcode != null) ('Barcode', product.barcode!),
-                  if (product.brand != null) ('Brand', product.brand!),
-                  ('Average cost', product.purchasePrice.toStringAsFixed(2)),
-                  ('Selling price', product.sellingPrice.toStringAsFixed(2)),
-                  ('Stock value', product.stockValue.toStringAsFixed(2)),
-                  ('Taxable', product.taxable ? 'Yes' : 'No'),
-                  ('Tracks batches', product.tracksBatches ? 'Yes' : 'No'),
-                  ('Status', product.isActive ? 'Active' : 'Inactive'),
-                ],
-              ),
-              const SizedBox(height: 20),
+              _ProductHeader(product: product),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: canStockIn
-                          ? () => _recordStockAction(
-                              context,
-                              StockActionType.restock,
-                            )
-                          : null,
-                      icon: const Icon(Icons.add_box_outlined),
-                      label: const Text('Restock'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                    child: _MetricCard(
+                      label: 'Current stock',
+                      value: _qty(product.currentStock),
+                      icon: Icons.inventory_2_outlined,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: product.currentStock <= 0 || !canStockOut
-                          ? null
-                          : () => _recordStockAction(
-                              context,
-                              StockActionType.sale,
-                            ),
-                      icon: const Icon(Icons.shopping_cart_checkout_rounded),
-                      label: const Text('Record sale'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        backgroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                    child: _MetricCard(
+                      label: 'Stock value',
+                      value: formatCurrency(product.stockValue),
+                      icon: Icons.account_balance_wallet_outlined,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+              _ActionPanel(
+                canStockIn: canStockIn,
+                canStockOut: canStockOut,
+                canAdjustStock:
+                    activeShop?.can(MemberPermission.adjustStock) ?? true,
+                isOutOfStock: product.currentStock <= 0,
+                onRestock: () => _restock(context),
+                onRecordSale: () => _recordSale(context),
+                onHistory: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => StockMovementPage(product: product),
+                  ),
+                ),
+                onStockCount: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => StockAdjustmentPage(product: product),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              _InfoCard(
+                title: 'Product identity',
+                rows: [
+                  ('SKU', product.sku),
+                  if (product.barcode != null) ('Barcode', product.barcode!),
+                  if (product.brand != null) ('Brand', product.brand!),
+                  ('Status', product.isActive ? 'Active' : 'Inactive'),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _InfoCard(
+                title: 'Stock settings',
+                rows: [
+                  ('Low stock alert', _qty(product.minStockLevel)),
+                  ('Taxable', product.taxable ? 'Yes' : 'No'),
+                  ('Batch tracking', product.tracksBatches ? 'Yes' : 'No'),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _InfoCard(
+                title: 'Pricing',
+                rows: [
+                  ('Average cost', formatCurrency(product.purchasePrice)),
+                  ('Selling price', formatCurrency(product.sellingPrice)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _InfoCard(
+                title: 'Preferred supplier',
+                rows: [
+                  if (product.supplierName != null)
+                    ('Supplier', product.supplierName!),
+                  if (product.supplierPhone != null)
+                    ('Phone', product.supplierPhone!),
+                  if (product.supplierName == null &&
+                      product.supplierPhone == null)
+                    ('Supplier', 'Not set'),
+                ],
+              ),
+              const SizedBox(height: 14),
               if (canManageProducts)
                 OutlinedButton.icon(
-                  onPressed: () => _confirmArchive(context),
-                  icon: const Icon(
-                    Icons.archive_outlined,
+                  onPressed: () => product.archived
+                      ? _confirmRestore(context)
+                      : _confirmArchive(context),
+                  icon: Icon(
+                    product.archived
+                        ? Icons.unarchive_outlined
+                        : Icons.archive_outlined,
                     color: AppColors.danger,
                   ),
-                  label: const Text(
-                    'Archive product',
-                    style: TextStyle(color: AppColors.danger),
+                  label: Text(
+                    product.archived ? 'Restore product' : 'Archive product',
+                    style: const TextStyle(color: AppColors.danger),
                   ),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(50),
@@ -209,25 +210,37 @@ class _DetailView extends StatelessWidget {
     );
   }
 
-  Future<void> _recordStockAction(
-    BuildContext context,
-    StockActionType type,
-  ) async {
-    final changed = await showStockActionSheet(
-      context: context,
-      product: product,
-      type: type,
+  /// Stock-in goes through the single Purchase flow (pre-filled with this
+  /// product) so supplier/cost/payment are captured consistently and it shows
+  /// up in reports the same way multi-item purchases do.
+  Future<void> _restock(BuildContext context) async {
+    final created = await Navigator.of(context).push<PurchaseEntity>(
+      MaterialPageRoute(
+        builder: (_) => NewPurchasePage(initialProduct: product),
+      ),
     );
-    if (!changed || !context.mounted) return;
+    if (created == null || !context.mounted) return;
 
     sl<InventoryRefreshCubit>().productsChanged(product.shopId);
-    AppUtils.showSnackBar(
-      context,
-      MsgType.success,
-      type == StockActionType.restock
-          ? 'Stock added successfully'
-          : 'Sale recorded successfully',
+    Navigator.of(context).pop(true);
+  }
+
+  /// Sales must use the same checkout transaction as the Sales module. This
+  /// creates the sale document, line items, payment status, stock movement,
+  /// profit/COGS values, and inventory update in one atomic batch.
+  Future<void> _recordSale(BuildContext context) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BlocProvider(
+          create: (_) =>
+              sl<SalesBloc>()..add(LoadSalesRequested(product.shopId)),
+          child: NewSalePage(initialProduct: product),
+        ),
+      ),
     );
+    if (saved != true || !context.mounted) return;
+
+    sl<InventoryRefreshCubit>().productsChanged(product.shopId);
     Navigator.of(context).pop(true);
   }
 
@@ -242,27 +255,48 @@ class _DetailView extends StatelessWidget {
       action: () async => bloc.add(ArchiveProductRequested(product.id)),
     );
   }
+
+  Future<void> _confirmRestore(BuildContext context) async {
+    final bloc = context.read<ProductBloc>();
+    await showConfirmActionDialog(
+      context,
+      title: 'Restore product',
+      message: 'Restore this product so it can be used in purchases and sales?',
+      confirmLabel: 'Restore',
+      action: () async => bloc.add(RestoreProductRequested(product.id)),
+    );
+  }
 }
 
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.rows});
+  const _InfoCard({required this.title, required this.rows});
 
+  final String title;
   final List<(String, String)> rows;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = KoshvioTheme.getTextTheme(context);
     return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text(
+            title,
+            style: textTheme.bodyTextMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
           for (int i = 0; i < rows.length; i++) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(
                 children: [
                   Expanded(
@@ -275,6 +309,7 @@ class _InfoCard extends StatelessWidget {
                   ),
                   Text(
                     rows[i].$2,
+                    textAlign: TextAlign.right,
                     style: textTheme.bodyTextMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -290,3 +325,232 @@ class _InfoCard extends StatelessWidget {
     );
   }
 }
+
+class _ProductHeader extends StatelessWidget {
+  const _ProductHeader({required this.product});
+
+  final ProductEntity product;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.inventory_2_outlined,
+              color: AppColors.primaryDark,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.headingXSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    StockStatusBadge(status: product.stockStatus),
+                    _SmallStatusChip(
+                      label: product.isActive ? 'Active' : 'Inactive',
+                      color: product.isActive
+                          ? AppColors.primaryDark
+                          : AppColors.textSecondary,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = KoshvioTheme.getTextTheme(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: AppColors.primary, size: 20),
+          const SizedBox(height: 12),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.headingXSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: textTheme.bodyTextSmall?.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionPanel extends StatelessWidget {
+  const _ActionPanel({
+    required this.canStockIn,
+    required this.canStockOut,
+    required this.canAdjustStock,
+    required this.isOutOfStock,
+    required this.onRestock,
+    required this.onRecordSale,
+    required this.onHistory,
+    required this.onStockCount,
+  });
+
+  final bool canStockIn;
+  final bool canStockOut;
+  final bool canAdjustStock;
+  final bool isOutOfStock;
+  final VoidCallback onRestock;
+  final VoidCallback onRecordSale;
+  final VoidCallback onHistory;
+  final VoidCallback onStockCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: canStockIn ? onRestock : null,
+                icon: const Icon(Icons.add_box_outlined),
+                label: const Text('Restock'),
+                style: _buttonStyle(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: isOutOfStock || !canStockOut ? null : onRecordSale,
+                icon: const Icon(Icons.shopping_cart_checkout_rounded),
+                label: const Text('Record sale'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                  backgroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: onHistory,
+                icon: const Icon(Icons.history_rounded),
+                label: const Text('History'),
+                style: _buttonStyle(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: canAdjustStock ? onStockCount : null,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Stock count'),
+                style: _buttonStyle(),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  ButtonStyle _buttonStyle() {
+    return OutlinedButton.styleFrom(
+      minimumSize: const Size.fromHeight(50),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+  }
+}
+
+class _SmallStatusChip extends StatelessWidget {
+  const _SmallStatusChip({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+String _qty(double value) => value == value.roundToDouble()
+    ? value.toInt().toString()
+    : value.toStringAsFixed(2);

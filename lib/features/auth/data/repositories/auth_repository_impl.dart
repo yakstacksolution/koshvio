@@ -31,11 +31,15 @@ class AuthRepositoryImpl implements AuthRepository {
     String email,
     String password,
     String fullName,
-    String userType
+    String userType,
   ) async {
     try {
       final user = await remoteDataSource.signUpWithEmail(
-          email, password, fullName, userType);
+        email,
+        password,
+        fullName,
+        userType,
+      );
       return Right(user);
     } on FirebaseAuthException catch (e) {
       return Left(AuthFailure(friendlyErrorMessage(e)));

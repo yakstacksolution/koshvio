@@ -20,7 +20,9 @@ class SaleInvoicePdf {
   static const _muted = PdfColor.fromInt(0xFF6B7280);
   static const _line = PdfColor.fromInt(0xFFCBD5E1);
   static const _white = PdfColor.fromInt(0xFFFFFFFF);
-  static const _whiteMuted = PdfColor.fromInt(0xFFCFEAD8); // soft green-tinted white
+  static const _whiteMuted = PdfColor.fromInt(
+    0xFFCFEAD8,
+  ); // soft green-tinted white
   static const _danger = PdfColor.fromInt(0xFFDC2626);
 
   static Future<Uint8List> build({
@@ -66,10 +68,7 @@ class SaleInvoicePdf {
                 pw.SizedBox(height: 20),
                 _BillTo(sale: sale),
                 pw.SizedBox(height: 20),
-                if (sale.isVoided) ...[
-                  _VoidBanner(),
-                  pw.SizedBox(height: 14),
-                ],
+                if (sale.isVoided) ...[_VoidBanner(), pw.SizedBox(height: 14)],
                 _ItemsTable(items: sale.items),
                 pw.SizedBox(height: 18),
                 pw.Row(
@@ -495,7 +494,9 @@ class _Totals extends pw.StatelessWidget {
             'Balance Due',
             sale.balanceDue,
             bold: true,
-            color: sale.balanceDue > 0 ? SaleInvoicePdf._danger : SaleInvoicePdf._ink,
+            color: sale.balanceDue > 0
+                ? SaleInvoicePdf._danger
+                : SaleInvoicePdf._ink,
           ),
         ],
       ),
@@ -503,11 +504,16 @@ class _Totals extends pw.StatelessWidget {
   }
 
   pw.Widget _divider() => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 8),
-        child: pw.Container(height: 0.8, color: SaleInvoicePdf._line),
-      );
+    padding: const pw.EdgeInsets.symmetric(vertical: 8),
+    child: pw.Container(height: 0.8, color: SaleInvoicePdf._line),
+  );
 
-  pw.Widget _line(String label, double value, {bool bold = false, PdfColor? color}) {
+  pw.Widget _line(
+    String label,
+    double value, {
+    bool bold = false,
+    PdfColor? color,
+  }) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 5),
       child: pw.Row(

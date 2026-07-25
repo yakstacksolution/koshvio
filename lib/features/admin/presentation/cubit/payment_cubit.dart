@@ -38,8 +38,13 @@ class PaymentState extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [loading, payments, qrConfig?.qrUrl, qrConfig?.instructions, error];
+  List<Object?> get props => [
+    loading,
+    payments,
+    qrConfig?.qrUrl,
+    qrConfig?.instructions,
+    error,
+  ];
 }
 
 class PaymentCubit extends Cubit<PaymentState> {
@@ -83,10 +88,10 @@ class PaymentCubit extends Cubit<PaymentState> {
     );
     result.fold((failure) => throw Exception(failure.message), (_) {
       repository.getQrConfig().then(
-            (r) => emit(
-              state.copyWith(qrConfig: r.getOrElse(() => const QrPaymentConfig())),
-            ),
-          );
+        (r) => emit(
+          state.copyWith(qrConfig: r.getOrElse(() => const QrPaymentConfig())),
+        ),
+      );
     });
   }
 }

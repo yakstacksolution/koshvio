@@ -109,9 +109,12 @@ service cloud.firestore {
     }
     function canCreateMovement(data) {
       return isOwnerAdmin(data.business_id) ||
-        (data.type in ['purchase', 'restock'] && bizCan(data.business_id, 'stockIn')) ||
+        (data.type in ['purchase', 'purchase_post'] && bizCan(data.business_id, 'stockIn')) ||
         (data.type in ['sale', 'sale_void'] && bizCan(data.business_id, 'stockOut')) ||
-        (data.type in ['adjustment', 'stock_adjustment'] && bizCan(data.business_id, 'adjustStock'));
+        (data.type in ['purchase_void', 'purchase_return',
+                       'adjustment_gain', 'adjustment_loss',
+                       'adjustment', 'stock_adjustment'] &&
+         bizCan(data.business_id, 'adjustStock'));
     }
 
     match /businesses/{bizId} {
@@ -200,6 +203,37 @@ service cloud.firestore {
                     (bizCan(resource.data.business_id, 'stockOut')
                     && shopActive(resource.data.shop_id));
       allow delete: if false;
+    }
+
+    match /purchases/{id} {
+      allow read: if bizMember(resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizCan(request.resource.data.business_id, 'stockIn')
+                    && request.resource.data.created_by == request.auth.uid
+                    && shopActive(request.resource.data.shop_id));
+      allow update: if isSuperAdmin() ||
+                    ((bizCan(resource.data.business_id, 'stockIn') ||
+                      bizCan(resource.data.business_id, 'adjustStock'))
+                    && shopActive(resource.data.shop_id));
+      allow delete: if false;
+    }
+
+    match /purchase_returns/{id} {
+      allow read: if bizMember(resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizCan(request.resource.data.business_id, 'adjustStock')
+                    && request.resource.data.created_by == request.auth.uid
+                    && shopActive(request.resource.data.shop_id));
+      allow update, delete: if false;
+    }
+
+    match /stock_adjustments/{id} {
+      allow read: if bizMember(resource.data.business_id);
+      allow create: if isSuperAdmin() ||
+                    (bizCan(request.resource.data.business_id, 'adjustStock')
+                    && request.resource.data.created_by == request.auth.uid
+                    && shopActive(request.resource.data.shop_id));
+      allow update, delete: if false;
     }
 
     match /product_batches/{id} {

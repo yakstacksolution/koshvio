@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../../core/utils/clock.dart';
 import '../models/category_model.dart';
 
 abstract class CategoryRemoteDataSource {
@@ -54,11 +57,15 @@ class CategoryRemoteDataSourceImpl implements CategoryRemoteDataSource {
       shopId: shopId,
       name: name,
     );
-    await ref.set({
-      ...model.toFirestore(),
-      'created_at': FieldValue.serverTimestamp(),
-      'updated_at': FieldValue.serverTimestamp(),
-    });
+    final createdTs = nowTs();
+    unawaited(
+      ref.set({
+        ...model.toFirestore(),
+        'created_at': createdTs,
+        'updated_at': createdTs,
+        'synced_at': FieldValue.serverTimestamp(),
+      }),
+    );
     return model;
   }
 
@@ -67,11 +74,11 @@ class CategoryRemoteDataSourceImpl implements CategoryRemoteDataSource {
     String categoryId,
     Map<String, dynamic> data,
   ) async {
-    final patch = {...data, 'updated_at': FieldValue.serverTimestamp()};
+    final patch = {...data, 'updated_at': nowTs()};
     if (data.containsKey('name')) {
       patch['name_lower'] = (data['name'] as String).toLowerCase();
     }
-    await _col.doc(categoryId).update(patch);
+    unawaited(_col.doc(categoryId).update(patch));
   }
 
   @override
@@ -80,6 +87,6 @@ class CategoryRemoteDataSourceImpl implements CategoryRemoteDataSource {
     if (((doc.data()?['product_count'] as num?)?.toInt() ?? 0) > 0) {
       throw Exception('Cannot delete a category that still has products');
     }
-    await _col.doc(categoryId).delete();
+    unawaited(_col.doc(categoryId).delete());
   }
 }

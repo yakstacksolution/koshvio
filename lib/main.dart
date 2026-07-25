@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'core/network/sync_cubit.dart';
 import 'core/services/fcm_service.dart';
 import 'core/theme/koshvio_theme.dart';
 import 'core/theme/theme_cubit.dart';
@@ -24,12 +26,23 @@ import 'injection_container.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Offline-first: keep a local cache so reads/writes work without a network and
+  // sync automatically on reconnect. Must be set before the Firestore instance
+  // is first used (the DI singleton is registered lazily below).
+  FirebaseFirestore.instance.settings = const Settings(
+    persistenceEnabled: true,
+    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+  );
   FirebaseMessaging.onBackgroundMessage(fcmBackgroundHandler);
   setupDependencies();
-  // Set up channels/permissions/foreground display early; token registration
-  // happens on login in _AuthShopSync.
-  await sl<FcmService>().init();
   runApp(const MyApp());
+
+  // Notification permission, channel creation, and token plumbing are not
+  // required to paint the application. Running them after the first frame
+  // avoids holding Android on the native splash screen while plugins start.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(sl<FcmService>().init());
+  });
 }
 
 class MyApp extends StatelessWidget {
@@ -42,6 +55,7 @@ class MyApp extends StatelessWidget {
         BlocProvider(create: (_) => sl<AuthBloc>()..add(AuthCheckRequested())),
         BlocProvider.value(value: sl<ShopBloc>()),
         BlocProvider.value(value: sl<ThemeCubit>()),
+        BlocProvider.value(value: sl<SyncCubit>()),
       ],
       child: _AuthShopSync(
         child: BlocBuilder<ThemeCubit, ThemeMode>(

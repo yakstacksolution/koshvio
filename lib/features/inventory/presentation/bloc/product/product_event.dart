@@ -47,6 +47,16 @@ class ProductStockFilterChanged extends ProductEvent {
   List<Object?> get props => [stockFilter];
 }
 
+class ProductArchivedFilterChanged extends ProductEvent {
+  const ProductArchivedFilterChanged(this.archivedOnly);
+
+  /// When true, show only archived products.
+  final bool archivedOnly;
+
+  @override
+  List<Object?> get props => [archivedOnly];
+}
+
 class AddProductRequested extends ProductEvent {
   final ProductEntity product;
   final File? image;
@@ -69,6 +79,15 @@ class EditProductRequested extends ProductEvent {
 class ArchiveProductRequested extends ProductEvent {
   final String productId;
   const ArchiveProductRequested(this.productId);
+
+  @override
+  List<Object?> get props => [productId];
+}
+
+class RestoreProductRequested extends ProductEvent {
+  const RestoreProductRequested(this.productId);
+
+  final String productId;
 
   @override
   List<Object?> get props => [productId];

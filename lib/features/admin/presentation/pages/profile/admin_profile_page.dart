@@ -91,10 +91,7 @@ class AdminProfilePage extends StatelessWidget {
               ),
               subtitle: Text(
                 'Applies across the app',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: adminMutedText(context),
-                ),
+                style: TextStyle(fontSize: 12, color: adminMutedText(context)),
               ),
               value: isDark,
               onChanged: (v) => context.read<ThemeCubit>().toggleDark(v),

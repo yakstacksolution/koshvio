@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../../core/utils/clock.dart';
 import '../models/unit_model.dart';
 
 abstract class UnitRemoteDataSource {
@@ -49,20 +52,22 @@ class UnitRemoteDataSourceImpl implements UnitRemoteDataSource {
       isSystem: false,
       active: true,
     );
-    await ref.set({
-      ...model.toFirestore(),
-      'created_at': FieldValue.serverTimestamp(),
-      'updated_at': FieldValue.serverTimestamp(),
-    });
+    final createdTs = nowTs();
+    // Not awaited: offline the write queues and the cache updates immediately.
+    unawaited(
+      ref.set({
+        ...model.toFirestore(),
+        'created_at': createdTs,
+        'updated_at': createdTs,
+        'synced_at': FieldValue.serverTimestamp(),
+      }),
+    );
     return model;
   }
 
   @override
   Future<void> updateUnit(String unitId, Map<String, dynamic> data) async {
-    await _col.doc(unitId).update({
-      ...data,
-      'updated_at': FieldValue.serverTimestamp(),
-    });
+    unawaited(_col.doc(unitId).update({...data, 'updated_at': nowTs()}));
   }
 
   @override
@@ -71,6 +76,6 @@ class UnitRemoteDataSourceImpl implements UnitRemoteDataSource {
     if ((doc.data()?['is_system'] as bool? ?? false)) {
       throw Exception('System units cannot be deleted');
     }
-    await _col.doc(unitId).delete();
+    unawaited(_col.doc(unitId).delete());
   }
 }

@@ -82,9 +82,8 @@ class _GeneratedReportPageState extends State<GeneratedReportPage> {
     }
   }
 
-  Future<void> _download() => _run(
-    (pdf) => Printing.sharePdf(bytes: pdf, filename: '$_fileName.pdf'),
-  );
+  Future<void> _download() =>
+      _run((pdf) => Printing.sharePdf(bytes: pdf, filename: '$_fileName.pdf'));
 
   Future<void> _print() => _run(
     (pdf) => Printing.layoutPdf(name: _fileName, onLayout: (_) async => pdf),

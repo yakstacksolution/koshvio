@@ -15,6 +15,7 @@ class KoshvioNavItem {
     required this.label,
   });
 }
+
 class KoshvioBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;

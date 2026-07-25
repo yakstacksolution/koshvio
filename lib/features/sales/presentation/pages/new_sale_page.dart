@@ -16,7 +16,12 @@ import '../bloc/sales_bloc.dart';
 import 'sale_checkout_page.dart';
 
 class NewSalePage extends StatefulWidget {
-  const NewSalePage({super.key});
+  const NewSalePage({super.key, this.initialProduct});
+
+  /// Preselects a product when the sale starts from Product Details. The sale
+  /// still goes through the normal review/checkout flow so a complete sale
+  /// record and its stock movement are created together.
+  final ProductEntity? initialProduct;
 
   @override
   State<NewSalePage> createState() => _NewSalePageState();
@@ -81,6 +86,16 @@ class _NewSalePageState extends State<NewSalePage> {
       _error = error;
       _loading = false;
     });
+
+    final initialProduct = widget.initialProduct;
+    if (initialProduct != null &&
+        products.any((item) => item.id == initialProduct.id) &&
+        !_cart.containsKey(initialProduct.id)) {
+      final currentProduct = products.firstWhere(
+        (item) => item.id == initialProduct.id,
+      );
+      _add(currentProduct);
+    }
   }
 
   List<ProductEntity> get _visibleProducts {

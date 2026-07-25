@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -5,8 +6,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/pagination/paginated.dart';
 import '../../../../core/services/cloudinary_service.dart';
+import '../../../../core/utils/clock.dart';
 import '../../domain/entities/product_entity.dart';
-import '../../domain/services/inventory_costing.dart';
 import '../models/product_model.dart';
 
 abstract class ProductRemoteDataSource {
@@ -20,18 +21,6 @@ abstract class ProductRemoteDataSource {
     String productId,
     Map<String, dynamic> data, {
     File? image,
-  });
-  Future<void> restockProduct({
-    required String productId,
-    required double quantity,
-    required double unitCost,
-    String? note,
-  });
-  Future<void> sellProduct({
-    required String productId,
-    required double quantity,
-    required double unitSellingPrice,
-    String? note,
   });
   Future<void> archiveProduct(String productId);
   Future<void> restoreProduct(String productId);
@@ -66,7 +55,9 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       isEqualTo: filter.shopId,
     );
 
-    if (!filter.includeArchived) {
+    if (filter.archivedOnly) {
+      query = query.where('archived', isEqualTo: true);
+    } else if (!filter.includeArchived) {
       query = query.where('archived', isEqualTo: false);
     }
     if (filter.categoryId != null) {
@@ -100,7 +91,9 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
           .where((p) {
             return p.name.toLowerCase().contains(text) ||
                 p.sku.toLowerCase().contains(text) ||
-                (p.barcode?.toLowerCase().contains(text) ?? false);
+                (p.barcode?.toLowerCase().contains(text) ?? false) ||
+                (p.supplierName?.toLowerCase().contains(text) ?? false) ||
+                (p.supplierPhone?.toLowerCase().contains(text) ?? false);
           })
           .toList();
       products.sort(
@@ -160,6 +153,8 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       barcode: product.barcode,
       categoryId: product.categoryId,
       brand: product.brand,
+      supplierName: product.supplierName,
+      supplierPhone: product.supplierPhone,
       unitId: product.unitId,
       imageUrl: imageUrl,
       purchasePrice: product.purchasePrice,
@@ -175,11 +170,13 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       createdAt: DateTime.now(),
     );
 
+    final createdTs = nowTs();
     final batch = firestore.batch();
     batch.set(ref, {
       ...model.toFirestore(),
-      'created_at': FieldValue.serverTimestamp(),
-      'updated_at': FieldValue.serverTimestamp(),
+      'created_at': createdTs,
+      'updated_at': createdTs,
+      'synced_at': FieldValue.serverTimestamp(),
     });
     if (product.categoryId != null) {
       batch.update(firestore.collection('categories').doc(product.categoryId), {
@@ -206,151 +203,14 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
         'gross_profit': 0,
         'note': 'Opening stock',
         'created_by': userId,
-        'created_at': FieldValue.serverTimestamp(),
+        'created_at': createdTs,
       });
     }
-    await batch.commit();
+    // Not awaited: offline the commit Future stays pending until reconnect,
+    // while the local cache is updated synchronously.
+    unawaited(batch.commit());
 
     return model;
-  }
-
-  @override
-  Future<void> restockProduct({
-    required String productId,
-    required double quantity,
-    required double unitCost,
-    String? note,
-  }) async {
-    final userId = auth.currentUser?.uid;
-    if (userId == null) throw Exception('Please log in first');
-
-    final productRef = _col.doc(productId);
-    final movementRef = firestore.collection('stock_movements').doc();
-
-    await firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(productRef);
-      if (!snapshot.exists) throw Exception('Product not found');
-
-      final data = snapshot.data()!;
-      if (data['archived'] as bool? ?? false) {
-        throw Exception('Archived products cannot be restocked');
-      }
-
-      final quantityBefore = (data['current_stock'] as num?)?.toDouble() ?? 0;
-      final averageCostBefore =
-          (data['purchase_price'] as num?)?.toDouble() ?? 0;
-      final inventoryValueBefore =
-          (data['inventory_value'] as num?)?.toDouble() ??
-          (quantityBefore * averageCostBefore);
-      final result = InventoryCosting.restock(
-        currentQuantity: quantityBefore,
-        currentAverageUnitCost: averageCostBefore,
-        currentInventoryValue: inventoryValueBefore,
-        addedQuantity: quantity,
-        addedUnitCost: unitCost,
-      );
-
-      transaction.update(productRef, {
-        'current_stock': result.quantity,
-        'purchase_price': result.averageUnitCost,
-        'last_purchase_price': unitCost,
-        'inventory_value': result.inventoryValue,
-        'is_low_stock':
-            result.quantity > 0 &&
-            result.quantity <=
-                ((data['min_stock_level'] as num?)?.toDouble() ?? 0),
-        'is_out_of_stock': false,
-        'updated_at': FieldValue.serverTimestamp(),
-      });
-      transaction.set(movementRef, {
-        'business_id': data['business_id'],
-        'shop_id': data['shop_id'],
-        'product_id': productId,
-        'type': 'purchase',
-        'quantity_delta': quantity,
-        'quantity_before': quantityBefore,
-        'quantity_after': result.quantity,
-        'unit_cost': unitCost,
-        'average_cost_before': averageCostBefore,
-        'average_cost_after': result.averageUnitCost,
-        'inventory_value_before': inventoryValueBefore,
-        'inventory_value_after': result.inventoryValue,
-        'cost_of_goods_sold': 0,
-        'revenue': 0,
-        'gross_profit': 0,
-        'note': _cleanNote(note),
-        'created_by': userId,
-        'created_at': FieldValue.serverTimestamp(),
-      });
-    });
-  }
-
-  @override
-  Future<void> sellProduct({
-    required String productId,
-    required double quantity,
-    required double unitSellingPrice,
-    String? note,
-  }) async {
-    final userId = auth.currentUser?.uid;
-    if (userId == null) throw Exception('Please log in first');
-
-    final productRef = _col.doc(productId);
-    final movementRef = firestore.collection('stock_movements').doc();
-
-    await firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(productRef);
-      if (!snapshot.exists) throw Exception('Product not found');
-
-      final data = snapshot.data()!;
-      if (data['archived'] as bool? ?? false) {
-        throw Exception('Archived products cannot be sold');
-      }
-
-      final quantityBefore = (data['current_stock'] as num?)?.toDouble() ?? 0;
-      final averageCostBefore =
-          (data['purchase_price'] as num?)?.toDouble() ?? 0;
-      final inventoryValueBefore =
-          (data['inventory_value'] as num?)?.toDouble() ??
-          (quantityBefore * averageCostBefore);
-      final result = InventoryCosting.sell(
-        currentQuantity: quantityBefore,
-        currentAverageUnitCost: averageCostBefore,
-        currentInventoryValue: inventoryValueBefore,
-        soldQuantity: quantity,
-        sellingUnitPrice: unitSellingPrice,
-      );
-      final minStockLevel = (data['min_stock_level'] as num?)?.toDouble() ?? 0;
-
-      transaction.update(productRef, {
-        'current_stock': result.quantity,
-        'inventory_value': result.inventoryValue,
-        'is_low_stock': result.quantity > 0 && result.quantity <= minStockLevel,
-        'is_out_of_stock': result.quantity <= 0,
-        'updated_at': FieldValue.serverTimestamp(),
-      });
-      transaction.set(movementRef, {
-        'business_id': data['business_id'],
-        'shop_id': data['shop_id'],
-        'product_id': productId,
-        'type': 'sale',
-        'quantity_delta': -quantity,
-        'quantity_before': quantityBefore,
-        'quantity_after': result.quantity,
-        'unit_cost': averageCostBefore,
-        'unit_selling_price': unitSellingPrice,
-        'average_cost_before': averageCostBefore,
-        'average_cost_after': result.averageUnitCost,
-        'inventory_value_before': inventoryValueBefore,
-        'inventory_value_after': result.inventoryValue,
-        'cost_of_goods_sold': result.costOfGoodsSold,
-        'revenue': result.revenue,
-        'gross_profit': result.grossProfit,
-        'note': _cleanNote(note),
-        'created_by': userId,
-        'created_at': FieldValue.serverTimestamp(),
-      });
-    });
   }
 
   @override
@@ -386,10 +246,7 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     }
 
     final batch = firestore.batch();
-    batch.update(_col.doc(productId), {
-      ...data,
-      'updated_at': FieldValue.serverTimestamp(),
-    });
+    batch.update(_col.doc(productId), {...data, 'updated_at': nowTs()});
 
     // Keep category product counts correct when category changes.
     if (data.containsKey('category_id')) {
@@ -408,12 +265,7 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
         }
       }
     }
-    await batch.commit();
-  }
-
-  String? _cleanNote(String? note) {
-    final value = note?.trim();
-    return value == null || value.isEmpty ? null : value;
+    unawaited(batch.commit());
   }
 
   @override
@@ -426,14 +278,14 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     batch.update(_col.doc(productId), {
       'archived': true,
       'status': 'inactive',
-      'updated_at': FieldValue.serverTimestamp(),
+      'updated_at': nowTs(),
     });
     if (catId != null) {
       batch.update(firestore.collection('categories').doc(catId), {
         'product_count': FieldValue.increment(-1),
       });
     }
-    await batch.commit();
+    unawaited(batch.commit());
   }
 
   @override
@@ -446,14 +298,14 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     batch.update(_col.doc(productId), {
       'archived': false,
       'status': 'active',
-      'updated_at': FieldValue.serverTimestamp(),
+      'updated_at': nowTs(),
     });
     if (catId != null) {
       batch.update(firestore.collection('categories').doc(catId), {
         'product_count': FieldValue.increment(1),
       });
     }
-    await batch.commit();
+    unawaited(batch.commit());
   }
 
   @override
@@ -500,12 +352,13 @@ List<QueryDocumentSnapshot<Map<String, dynamic>>> _slicePage(
   List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
   PageQuery page,
 ) {
+  final limit = page.limit.clamp(1, 1000).toInt();
   final cursorId = page.startAfter?.id;
   final startIndex = cursorId == null
       ? 0
       : docs.indexWhere((doc) => doc.id == cursorId) + 1;
   final safeStart = startIndex < 0 ? 0 : startIndex;
-  final end = (safeStart + page.limit).clamp(0, docs.length);
+  final end = (safeStart + limit).clamp(0, docs.length);
   return docs.sublist(safeStart, end);
 }
 

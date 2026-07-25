@@ -32,6 +32,7 @@ class CustomTextField extends StatefulWidget {
     this.isRequired = true,
     this.ensureVisibleOnFocus = false,
     this.inputFormatters,
+    this.errorText,
   });
 
   final String labelText;
@@ -61,6 +62,7 @@ class CustomTextField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final bool? isRequired;
   final List<TextInputFormatter>? inputFormatters;
+  final String? errorText;
 
   /// When true, the field scrolls itself into view inside the nearest
   /// [Scrollable] as soon as it gains focus (so it stays above the keyboard).
@@ -163,6 +165,7 @@ class _CustomTextFieldState extends State<CustomTextField> {
         isRequired: widget.isRequired ?? true,
         hintText: widget.hintText,
         icon: widget.icon,
+        errorText: widget.errorText,
         suffixIcon: widget.isPassword
             ? IconButton(
                 icon: Icon(
@@ -187,6 +190,7 @@ InputDecoration customTextFieldDecoration({
   IconData? icon,
   String? hintText,
   Widget? suffixIcon,
+  String? errorText,
 }) {
   final textTheme = KoshvioTheme.getTextTheme(context);
   const Color fillColor = AppColors.surface;
@@ -229,6 +233,7 @@ InputDecoration customTextFieldDecoration({
       ],
     ),
     hintText: hintText,
+    errorText: errorText,
     prefixIcon: icon != null
         ? Icon(icon, color: AppColors.textSecondary, size: 20)
         : null,

@@ -16,13 +16,16 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
   }
 
   Future<void> _onLoad(
-      LoadMembersRequested e, Emitter<MemberState> emit) async {
+    LoadMembersRequested e,
+    Emitter<MemberState> emit,
+  ) async {
     _businessId = e.businessId;
     emit(state.copyWith(status: MemberStatus.loading));
     final result = await repository.getMembers(e.businessId);
     result.fold(
-      (f) => emit(state.copyWith(
-          status: MemberStatus.failure, errorMessage: f.message)),
+      (f) => emit(
+        state.copyWith(status: MemberStatus.failure, errorMessage: f.message),
+      ),
       (members) =>
           emit(state.copyWith(status: MemberStatus.loaded, members: members)),
     );
@@ -32,8 +35,9 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
     if (_businessId == null) return;
     final result = await repository.getMembers(_businessId!);
     result.fold(
-      (f) => emit(state.copyWith(
-          status: MemberStatus.failure, errorMessage: f.message)),
+      (f) => emit(
+        state.copyWith(status: MemberStatus.failure, errorMessage: f.message),
+      ),
       (members) =>
           emit(state.copyWith(status: MemberStatus.success, members: members)),
     );
@@ -48,14 +52,17 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
       permissions: e.permissions,
     );
     await result.fold(
-      (f) async => emit(state.copyWith(
-          status: MemberStatus.failure, errorMessage: f.message)),
+      (f) async => emit(
+        state.copyWith(status: MemberStatus.failure, errorMessage: f.message),
+      ),
       (_) async => _reload(emit),
     );
   }
 
   Future<void> _onUpdate(
-      UpdateMemberRequested e, Emitter<MemberState> emit) async {
+    UpdateMemberRequested e,
+    Emitter<MemberState> emit,
+  ) async {
     emit(state.copyWith(status: MemberStatus.saving));
     final result = await repository.updateMember(
       businessId: e.businessId,
@@ -65,19 +72,25 @@ class MemberBloc extends Bloc<MemberEvent, MemberState> {
       active: e.active,
     );
     await result.fold(
-      (f) async => emit(state.copyWith(
-          status: MemberStatus.failure, errorMessage: f.message)),
+      (f) async => emit(
+        state.copyWith(status: MemberStatus.failure, errorMessage: f.message),
+      ),
       (_) async => _reload(emit),
     );
   }
 
   Future<void> _onRemove(
-      RemoveMemberRequested e, Emitter<MemberState> emit) async {
+    RemoveMemberRequested e,
+    Emitter<MemberState> emit,
+  ) async {
     final result = await repository.removeMember(
-        businessId: e.businessId, uid: e.uid);
+      businessId: e.businessId,
+      uid: e.uid,
+    );
     await result.fold(
-      (f) async => emit(state.copyWith(
-          status: MemberStatus.failure, errorMessage: f.message)),
+      (f) async => emit(
+        state.copyWith(status: MemberStatus.failure, errorMessage: f.message),
+      ),
       (_) async => _reload(emit),
     );
   }
