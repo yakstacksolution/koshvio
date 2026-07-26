@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../injection_container.dart';
 import '../../../domain/entities/activity_log.dart';
@@ -51,7 +52,7 @@ class _ActivityView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(title: const Text('Activity logs')),
+      appBar: const CustomAppBar(title: 'Activity logs'),
       body: SafeArea(
         top: false,
         child: BlocBuilder<ActivityCubit, ActivityState>(

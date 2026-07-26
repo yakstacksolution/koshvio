@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../injection_container.dart';
 import '../../domain/entities/product_entity.dart';
@@ -58,13 +59,10 @@ class _StockMovementPageState extends State<StockMovementPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text(
-          widget.product == null
-              ? 'Stock Movements'
-              : '${widget.product!.name} History',
-        ),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: widget.product == null
+            ? 'Stock Movements'
+            : '${widget.product!.name} History',
       ),
       body: Column(
         children: [

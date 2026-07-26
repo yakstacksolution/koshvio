@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../core/widgets/custom_dropdown.dart';
 import '../../../../../injection_container.dart';
@@ -103,9 +104,9 @@ class _ShopListView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(
+      appBar: CustomAppBar(
+        title: 'Shops',
         backgroundColor: adminScaffold(context),
-        title: const Text('Shops'),
       ),
       body: BlocBuilder<ShopMgmtCubit, ShopMgmtState>(
         builder: (context, state) {

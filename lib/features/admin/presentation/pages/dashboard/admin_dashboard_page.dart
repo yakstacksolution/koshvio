@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../injection_container.dart';
 import '../../../domain/services/admin_analytics.dart';
 import '../../cubit/admin_dashboard_cubit.dart';
@@ -36,9 +37,9 @@ class _AdminDashboardView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(
+      appBar: CustomAppBar(
         backgroundColor: adminScaffold(context),
-        title: const Text('Dashboard'),
+        title: 'Dashboard',
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),

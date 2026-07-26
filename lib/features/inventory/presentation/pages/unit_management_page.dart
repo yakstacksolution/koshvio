@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
+import '../../../../core/widgets/custom_fab.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/confirm_action_dialog.dart';
@@ -36,17 +38,11 @@ class _UnitView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Units'),
-        elevation: 0,
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
-      ),
-      floatingActionButton: FloatingActionButton.extended(
+      appBar: const CustomAppBar(title: 'Units'),
+      floatingActionButton: CustomFab(
         onPressed: () => _openEditor(context),
-        backgroundColor: AppColors.primary,
-        icon: const Icon(Icons.add),
-        label: const Text('Add unit'),
+        icon: Icons.add,
+        label: 'Add unit',
       ),
       body: BlocConsumer<UnitBloc, UnitState>(
         listener: (context, state) {

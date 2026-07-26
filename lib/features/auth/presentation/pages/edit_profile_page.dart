@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../media/presentation/media_library_sheet.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
@@ -148,7 +149,7 @@ class _EditProfileViewState extends State<_EditProfileView> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Edit Profile')),
+      appBar: const CustomAppBar(title: 'Edit Profile'),
       body: BlocConsumer<ProfileBloc, ProfileState>(
         listener: (context, state) {
           if (state is ProfileSaved) {

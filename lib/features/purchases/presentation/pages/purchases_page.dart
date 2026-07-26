@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/custom_fab.dart';
 import '../../../../injection_container.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
@@ -134,15 +136,12 @@ class _PurchasesViewState extends State<_PurchasesView> {
         true;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Purchases'),
-        backgroundColor: AppColors.background,
-      ),
+      appBar: const CustomAppBar(title: 'Purchases'),
       floatingActionButton: canStockIn
-          ? FloatingActionButton.extended(
+          ? CustomFab(
               onPressed: _newPurchase,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('New purchase'),
+              icon: Icons.add_rounded,
+              label: 'New purchase',
             )
           : null,
       body: BlocBuilder<PurchaseBloc, PurchaseState>(

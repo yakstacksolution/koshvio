@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/widgets/custom_dropdown.dart';
@@ -109,10 +110,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
     final gain = _difference >= 0;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Stock Count'),
-        backgroundColor: AppColors.background,
-      ),
+      appBar: const CustomAppBar(title: 'Stock Count'),
       bottomNavigationBar: SizedBox(
         height: 120,
         child: SafeArea(

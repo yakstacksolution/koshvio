@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../core/widgets/confirm_action_dialog.dart';
 import '../../../../../core/widgets/koshvio_dialog.dart';
@@ -106,7 +107,7 @@ class _ShopDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Shop details')),
+      appBar: const CustomAppBar(title: 'Shop details'),
       body: SafeArea(
         top: false,
         bottom: true,

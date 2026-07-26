@@ -4,6 +4,8 @@ import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
+import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
@@ -93,9 +95,8 @@ class _GeneratedReportPageState extends State<GeneratedReportPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Generated Report'),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: 'Generated Report',
         actions: [
           IconButton(
             tooltip: 'Print report',
@@ -157,31 +158,20 @@ class _GeneratedReportPageState extends State<GeneratedReportPage> {
             const SizedBox(height: 10),
             _CategoryReport(analytics: analytics),
             const SizedBox(height: 20),
-            FilledButton.icon(
+            CustomButton(
+              text: _busy ? 'Preparing…' : 'Download PDF report',
+              icon: Icons.download_rounded,
+              isLoading: _busy,
               onPressed: _busy ? null : _download,
-              icon: _busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.download_rounded, size: 19),
-              label: Text(_busy ? 'Preparing…' : 'Download PDF report'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(54),
-              ),
+              minHeight: 52,
             ),
             const SizedBox(height: 10),
-            OutlinedButton.icon(
+            CustomButton(
+              text: 'Print report',
+              icon: Icons.print_outlined,
+              isOutlined: true,
               onPressed: _busy ? null : _print,
-              icon: const Icon(Icons.print_outlined, size: 19),
-              label: const Text('Print report'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-              ),
+              minHeight: 48,
             ),
             const SizedBox(height: 18),
             _GeneratedFooter(analytics: analytics),

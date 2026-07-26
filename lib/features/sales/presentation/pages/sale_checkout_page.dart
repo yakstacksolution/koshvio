@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/custom_button.dart';
@@ -227,9 +228,11 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
     final customers = _customerOptions(context.watch<SalesBloc>().state.sales);
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Column(
+      appBar: CustomAppBar(
+        title: 'Review Sale',
+        titleWidget: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             const Text('Review Sale'),
             Text(
@@ -241,7 +244,6 @@ class _SaleCheckoutPageState extends State<SaleCheckoutPage> {
             ),
           ],
         ),
-        backgroundColor: AppColors.background,
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(

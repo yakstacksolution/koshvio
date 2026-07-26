@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/theme/theme_cubit.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../core/widgets/confirm_action_dialog.dart';
@@ -20,7 +21,7 @@ class AdminProfilePage extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Admin profile')),
+      appBar: const CustomAppBar(title: 'Admin profile'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [

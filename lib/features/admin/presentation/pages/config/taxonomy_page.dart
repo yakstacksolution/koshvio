@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/app_utils.dart';
 import '../../../../../core/widgets/confirm_action_dialog.dart';
 import '../../../../../core/widgets/koshvio_dialog.dart';
@@ -32,7 +33,7 @@ class TaxonomyPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(title: Text(kind.title)),
+      appBar: CustomAppBar(title: kind.title),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _add(context, firestore),
         icon: const Icon(Icons.add_rounded),

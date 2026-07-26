@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/pagination/paginated.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/custom_button.dart';
@@ -336,13 +337,10 @@ class _NewPurchasePageState extends State<NewPurchasePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        centerTitle: false,
-        title: Text(
-          widget.initialPurchase == null ? 'Record Purchase' : 'Edit Draft',
-          style: TextStyle(fontSize: 16),
-        ),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: widget.initialPurchase == null
+            ? 'Record Purchase'
+            : 'Edit Draft',
         actions: [
           TextButton.icon(
             onPressed: _draftSaving || _saving ? null : _saveDraft,

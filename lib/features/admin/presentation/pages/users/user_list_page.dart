@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../injection_container.dart';
 import '../../../domain/entities/platform_user.dart';
@@ -26,7 +27,7 @@ class _UserListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Users')),
+      appBar: const CustomAppBar(title: 'Users'),
       body: BlocBuilder<UserMgmtCubit, UserMgmtState>(
         builder: (context, state) {
           final cubit = context.read<UserMgmtCubit>();

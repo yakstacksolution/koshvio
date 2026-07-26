@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/custom_button.dart';
@@ -166,12 +167,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
       },
       child: Scaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(
-          title: Text(_isEditing ? 'Edit Shop' : 'Create Shop'),
-          elevation: 0,
-          backgroundColor: AppColors.background,
-          foregroundColor: AppColors.textPrimary,
-        ),
+        appBar: CustomAppBar(title: _isEditing ? 'Edit Shop' : 'Create Shop'),
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),

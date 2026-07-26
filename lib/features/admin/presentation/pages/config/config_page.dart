@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../injection_container.dart';
 import '../../cubit/payment_cubit.dart';
 import '../../widgets/admin_widgets.dart';
@@ -54,7 +55,7 @@ class ConfigPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(title: const Text('Configuration')),
+      appBar: const CustomAppBar(title: 'Configuration'),
       body: SafeArea(
         top: false,
         child: ListView(

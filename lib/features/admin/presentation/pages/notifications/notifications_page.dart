@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../injection_container.dart';
 import '../../../domain/entities/admin_notification.dart';
@@ -50,7 +51,7 @@ class _NotificationsView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(title: const Text('Notifications')),
+      appBar: const CustomAppBar(title: 'Notifications'),
       body: SafeArea(
         top: false,
         child: BlocBuilder<NotificationCubit, NotificationState>(

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
+import '../../../../core/widgets/custom_fab.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
@@ -196,9 +198,8 @@ class _SalesViewState extends State<_SalesView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Sales'),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: 'Sales',
         actions: [
           IconButton(
             onPressed: () => context.read<SalesBloc>().add(
@@ -208,23 +209,10 @@ class _SalesViewState extends State<_SalesView> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: CustomFab(
         onPressed: _newSale,
-        backgroundColor: AppColors.primary,
-        extendedPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        icon: const Icon(
-          Icons.add_shopping_cart_rounded,
-          size: 18,
-          color: Colors.white,
-        ),
-        label: const Text(
-          'New Sale',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w400,
-            fontSize: 12,
-          ),
-        ),
+        icon: Icons.add_shopping_cart_rounded,
+        label: 'New Sale',
       ),
       body: BlocConsumer<SalesBloc, SalesState>(
         listener: (context, state) {

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/utils/app_utils.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/widgets/custom_button.dart';
 import '../../../../../injection_container.dart';
 import '../../widgets/admin_widgets.dart';
@@ -71,7 +72,7 @@ class _SystemSettingsPageState extends State<SystemSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('System settings')),
+      appBar: const CustomAppBar(title: 'System settings'),
       body: _loading
           ? const AdminLoading()
           : ListView(

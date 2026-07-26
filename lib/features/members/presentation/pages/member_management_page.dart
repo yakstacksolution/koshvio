@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
+import '../../../../core/widgets/custom_fab.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
@@ -47,20 +49,14 @@ class _MemberView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Members'),
-        elevation: 0,
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
-      ),
+      appBar: const CustomAppBar(title: 'Members'),
       floatingActionButton: BlocBuilder<MemberBloc, MemberState>(
         builder: (context, state) {
           if (!_canManage(state)) return const SizedBox.shrink();
-          return FloatingActionButton.extended(
+          return CustomFab(
             onPressed: () => _openEditor(context),
-            backgroundColor: AppColors.primary,
-            icon: const Icon(Icons.person_add_alt_1),
-            label: const Text('Add member'),
+            icon: Icons.person_add_alt_1,
+            label: 'Add member',
           );
         },
       ),

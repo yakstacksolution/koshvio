@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/widgets/confirm_action_dialog.dart';
 import '../../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../../auth/presentation/bloc/auth_event.dart';
@@ -73,9 +74,9 @@ class AdminMorePage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(
+      appBar: CustomAppBar(
+        title: 'More',
         backgroundColor: adminScaffold(context),
-        title: const Text('More'),
       ),
       body: SafeArea(
         top: false,

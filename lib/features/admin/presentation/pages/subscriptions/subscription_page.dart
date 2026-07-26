@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/app_utils.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../core/widgets/koshvio_dialog.dart';
@@ -31,9 +32,9 @@ class _SubscriptionView extends StatelessWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Subscriptions'),
-          bottom: const TabBar(
+        appBar: const CustomAppBar(
+          title: 'Subscriptions',
+          bottom: TabBar(
             tabs: [
               Tab(text: 'Plans'),
               Tab(text: 'Tracking'),

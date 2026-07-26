@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/pagination/paginated.dart';
 import '../../../../injection_container.dart';
@@ -67,11 +68,8 @@ class _DashboardView extends StatelessWidget {
     final textTheme = KoshvioTheme.getTextTheme(context);
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Inventory'),
-        elevation: 0,
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+      appBar: CustomAppBar(
+        title: 'Inventory',
         actions: [
           IconButton(
             tooltip: 'Purchases (stock-in)',

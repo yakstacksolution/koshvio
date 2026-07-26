@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/app_utils.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../injection_container.dart';
@@ -162,9 +163,9 @@ class _ReportsView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: adminScaffold(context),
-      appBar: AppBar(
+      appBar: CustomAppBar(
+        title: 'Reports',
         backgroundColor: adminScaffold(context),
-        title: const Text('Reports'),
       ),
       body: BlocBuilder<AdminReportsCubit, AdminReportsState>(
         builder: (context, state) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../injection_container.dart';
@@ -90,11 +91,8 @@ class _ShopSubscriptionPlanPageState extends State<ShopSubscriptionPlanPage> {
     final textTheme = KoshvioTheme.getTextTheme(context);
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text(
-          widget.isRenewal ? 'Renew subscription' : 'Choose subscription',
-        ),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: widget.isRenewal ? 'Renew subscription' : 'Choose subscription',
       ),
       body: FutureBuilder<List<SubscriptionPlan>>(
         future: _plansFuture,

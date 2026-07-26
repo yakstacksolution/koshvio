@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/custom_button.dart';
@@ -28,9 +29,8 @@ class PurchaseDetailPage extends StatelessWidget {
     final canAdjust = shop?.can(MemberPermission.adjustStock) ?? true;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Purchase Details'),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: 'Purchase Details',
         actions: [
           if (canAdjust &&
               ['posted', 'partially_returned'].contains(purchase.status))

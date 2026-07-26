@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
@@ -137,9 +138,8 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final shop = _resolveShop(context.watch<ShopBloc>().state);
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Sale Details'),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: 'Sale Details',
         actions: [
           IconButton(
             tooltip: 'Print invoice',

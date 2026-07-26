@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../injection_container.dart';
@@ -287,9 +288,8 @@ class _ReportsViewState extends State<_ReportsView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Reports'),
-        backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: 'Reports',
         actions: [
           IconButton(
             tooltip: 'Refresh reports',

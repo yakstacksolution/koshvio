@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/custom_app_bar.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/widgets/custom_button.dart';
@@ -139,11 +140,8 @@ class _ShopRegistrationPaymentPageState
       },
       child: Scaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(
-          title: Text(
-            widget.isRenewal ? 'Renewal payment' : 'Registration payment',
-          ),
-          backgroundColor: AppColors.background,
+        appBar: CustomAppBar(
+          title: widget.isRenewal ? 'Renewal payment' : 'Registration payment',
         ),
         body: FutureBuilder<ShopRegistrationConfig>(
           future: _configFuture,
