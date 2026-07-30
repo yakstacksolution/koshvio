@@ -15,6 +15,7 @@ void main() {
         category: 'Retail',
         shopType: 'Public',
         address: 'Kathmandu',
+        phone: '9841414141',
         registrationNumber: 'REG-001',
         userId: 'owner',
         createdAt: DateTime(2026),
@@ -59,5 +60,8 @@ void main() {
 
     expect(bytes.length, greaterThan(1000));
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+    final pdfText = String.fromCharCodes(bytes);
+    expect(pdfText, contains('Tax Invoice SALE-001'));
+    expect(pdfText, contains('Koshvio Store'));
   });
 }

@@ -26,6 +26,7 @@ class ShopRegistrationPaymentPage extends StatefulWidget {
     required this.address,
     required this.phone,
     required this.registrationNumber,
+    required this.panVatNumber,
     required this.plan,
     this.logoUrl,
     this.renewalShop,
@@ -37,6 +38,7 @@ class ShopRegistrationPaymentPage extends StatefulWidget {
   final String address;
   final String phone;
   final String registrationNumber;
+  final String panVatNumber;
   final SubscriptionPlan plan;
   final String? logoUrl;
   final ShopEntity? renewalShop;
@@ -102,6 +104,7 @@ class _ShopRegistrationPaymentPageState
           address: widget.address,
           phone: widget.phone,
           registrationNumber: widget.registrationNumber,
+          panVatNumber: widget.panVatNumber,
           logoUrl: widget.logoUrl,
           registrationProofPath: proofPath,
           plan: widget.plan,
@@ -123,7 +126,8 @@ class _ShopRegistrationPaymentPageState
             'Shop submitted for admin verification.',
           );
           Navigator.of(context).pop(state.shops.first);
-        } else if (widget.isRenewal && state.status == ShopStatus.loading) {
+        } else if (widget.isRenewal &&
+            state.status == ShopStatus.renewalSubmitted) {
           AppUtils.showSnackBar(
             context,
             MsgType.success,
@@ -174,7 +178,7 @@ class _ShopRegistrationPaymentPageState
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            '${widget.plan.label} · ${widget.plan.durationMonths} month(s)',
+                            '${widget.plan.label} · ${widget.plan.durationLabel}',
                             style: const TextStyle(
                               color: AppColors.primaryDark,
                               fontWeight: FontWeight.w700,

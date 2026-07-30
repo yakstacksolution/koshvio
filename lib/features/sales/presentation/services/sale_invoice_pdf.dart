@@ -7,23 +7,12 @@ import 'package:printing/printing.dart';
 import '../../../shop/domain/entities/shop_entity.dart';
 import '../../domain/entities/sale_entity.dart';
 
-/// Builds a clean, professional A4 invoice with a banded layout in the app's
-/// brand green: a header carrying the shop identity + contact details, a light
-/// body with the parties, an itemised table, a right-aligned totals block and a
-/// footer with the terms and a closing line.
+/// Builds the monochrome A4 tax invoice used for printed sales records.
 class SaleInvoicePdf {
   SaleInvoicePdf._();
 
-  // Palette — matched to the app theme (AppColors.primaryDark / primary).
-  static const _band = PdfColor.fromInt(0xFF15803D); // primaryDark band color
-  static const _ink = PdfColor.fromInt(0xFF1F2937);
-  static const _muted = PdfColor.fromInt(0xFF6B7280);
-  static const _line = PdfColor.fromInt(0xFFCBD5E1);
-  static const _white = PdfColor.fromInt(0xFFFFFFFF);
-  static const _whiteMuted = PdfColor.fromInt(
-    0xFFCFEAD8,
-  ); // soft green-tinted white
-  static const _danger = PdfColor.fromInt(0xFFDC2626);
+  static const _ink = PdfColors.black;
+  static const _border = pw.BorderSide(color: _ink, width: 0.8);
 
   static Future<Uint8List> build({
     required PdfPageFormat format,
@@ -41,47 +30,29 @@ class SaleInvoicePdf {
     }
 
     final document = pw.Document(
-      title: 'Invoice ${sale.saleNumber}',
+      title: 'Tax Invoice ${_invoiceNumber(sale)}',
       author: shop.name,
       creator: 'Koshvio',
-      subject: 'Sales invoice',
+      subject: 'Tax invoice',
     );
 
     document.addPage(
       pw.MultiPage(
         pageFormat: format,
-        margin: pw.EdgeInsets.zero,
+        margin: const pw.EdgeInsets.fromLTRB(40, 36, 40, 32),
         theme: pw.ThemeData.withFont(
           base: pw.Font.helvetica(),
           bold: pw.Font.helveticaBold(),
         ),
-        // Identical header and footer band on every page/slip.
-        header: (context) => _Header(shop: shop, logo: logo),
-        footer: (context) => _Footer(sale: sale),
-        build: (context) => [
-          pw.Padding(
-            padding: const pw.EdgeInsets.fromLTRB(40, 26, 40, 12),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                _TitleRow(sale: sale),
-                pw.SizedBox(height: 20),
-                _BillTo(sale: sale),
-                pw.SizedBox(height: 20),
-                if (sale.isVoided) ...[_VoidBanner(), pw.SizedBox(height: 14)],
-                _ItemsTable(items: sale.items),
-                pw.SizedBox(height: 18),
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Expanded(child: _PaymentMeta(sale: sale)),
-                    pw.SizedBox(width: 24),
-                    _Totals(sale: sale),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        build: (_) => [
+          _InvoiceHeader(shop: shop, logo: logo),
+          pw.SizedBox(height: 10),
+          _InvoiceMeta(sale: sale),
+          pw.SizedBox(height: 18),
+          if (sale.isVoided) ...[_VoidBanner(), pw.SizedBox(height: 12)],
+          _ItemsTable(sale: sale),
+          _Summary(sale: sale),
+          _Signatures(),
         ],
       ),
     );
@@ -90,86 +61,75 @@ class SaleInvoicePdf {
   }
 }
 
-// ── Header band ──────────────────────────────────────────────────────────
-class _Header extends pw.StatelessWidget {
-  _Header({required this.shop, required this.logo});
+class _InvoiceHeader extends pw.StatelessWidget {
+  _InvoiceHeader({required this.shop, required this.logo});
 
   final ShopEntity shop;
   final pw.ImageProvider? logo;
 
   @override
   pw.Widget build(pw.Context context) {
-    return pw.Container(
-      width: double.infinity,
-      color: SaleInvoicePdf._band,
-      padding: const pw.EdgeInsets.fromLTRB(40, 34, 40, 0),
-      child: pw.Column(
-        children: [
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _Logo(shop: shop, logo: logo),
-              pw.SizedBox(width: 16),
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      shop.name,
-                      style: pw.TextStyle(
-                        color: SaleInvoicePdf._white,
-                        fontSize: 22,
-                        fontWeight: pw.FontWeight.bold,
-                        letterSpacing: 0.2,
-                      ),
+    return pw.Column(
+      children: [
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
+          children: [
+            _CompanyLogo(shop: shop, logo: logo),
+            pw.SizedBox(width: 12),
+            pw.Expanded(
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    shop.name,
+                    style: pw.TextStyle(
+                      fontSize: 18,
+                      fontWeight: pw.FontWeight.bold,
+                      decoration: pw.TextDecoration.underline,
                     ),
-                    if (shop.category.trim().isNotEmpty) ...[
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        shop.category.trim().toUpperCase(),
-                        style: pw.TextStyle(
-                          color: SaleInvoicePdf._whiteMuted,
-                          fontSize: 8,
-                          letterSpacing: 2.2,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  if (shop.address.trim().isNotEmpty)
+                    _headerLine(shop.address.trim()),
+                  if (shop.phone.trim().isNotEmpty)
+                    _headerLine('Ph.No: ${shop.phone.trim()}'),
+                  if (shop.registrationNumber.trim().isNotEmpty)
+                    _headerLine('Reg. No.: ${shop.registrationNumber.trim()}'),
+                  if (shop.panVatNumber?.trim().isNotEmpty == true)
+                    _headerLine('PAN / VAT No.: ${shop.panVatNumber!.trim()}'),
+                ],
               ),
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    for (final line in _contactLines(shop))
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.only(bottom: 3),
-                        child: pw.Text(
-                          line,
-                          textAlign: pw.TextAlign.right,
-                          style: pw.TextStyle(
-                            color: SaleInvoicePdf._whiteMuted,
-                            fontSize: 9.5,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 7),
+        pw.Container(height: 0.8, color: SaleInvoicePdf._ink),
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(vertical: 5),
+          child: pw.Text(
+            'Tax Invoice',
+            style: pw.TextStyle(
+              fontSize: 11,
+              fontWeight: pw.FontWeight.bold,
+              decoration: pw.TextDecoration.underline,
+            ),
           ),
-          pw.SizedBox(height: 22),
-          pw.Container(height: 1, color: SaleInvoicePdf._whiteMuted),
-          pw.SizedBox(height: 18),
-        ],
-      ),
+        ),
+        pw.Container(height: 0.8, color: SaleInvoicePdf._ink),
+      ],
     );
   }
+
+  pw.Widget _headerLine(String value) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 4),
+    child: pw.Text(
+      value,
+      style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+    ),
+  );
 }
 
-class _Logo extends pw.StatelessWidget {
-  _Logo({required this.shop, required this.logo});
+class _CompanyLogo extends pw.StatelessWidget {
+  _CompanyLogo({required this.shop, required this.logo});
 
   final ShopEntity shop;
   final pw.ImageProvider? logo;
@@ -177,30 +137,32 @@ class _Logo extends pw.StatelessWidget {
   @override
   pw.Widget build(pw.Context context) {
     return pw.Container(
-      width: 56,
-      height: 56,
+      width: 74,
+      height: 64,
       alignment: pw.Alignment.center,
-      decoration: pw.BoxDecoration(
-        shape: pw.BoxShape.circle,
-        border: pw.Border.all(color: SaleInvoicePdf._whiteMuted, width: 1.2),
-      ),
       child: logo == null
-          ? pw.Text(
-              _initials(shop.name),
-              style: pw.TextStyle(
-                color: SaleInvoicePdf._white,
-                fontSize: 18,
-                fontWeight: pw.FontWeight.bold,
+          ? pw.Container(
+              width: 58,
+              height: 58,
+              alignment: pw.Alignment.center,
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: SaleInvoicePdf._ink, width: 0.8),
+              ),
+              child: pw.Text(
+                _initials(shop.name),
+                style: pw.TextStyle(
+                  fontSize: 17,
+                  fontWeight: pw.FontWeight.bold,
+                ),
               ),
             )
-          : pw.ClipOval(child: pw.Image(logo!, fit: pw.BoxFit.cover)),
+          : pw.Image(logo!, fit: pw.BoxFit.contain),
     );
   }
 }
 
-// ── Date / invoice-no / title ──────────────────────────────────────────────
-class _TitleRow extends pw.StatelessWidget {
-  _TitleRow({required this.sale});
+class _InvoiceMeta extends pw.StatelessWidget {
+  _InvoiceMeta({required this.sale});
 
   final SaleEntity sale;
 
@@ -211,446 +173,333 @@ class _TitleRow extends pw.StatelessWidget {
       children: [
         pw.Expanded(
           child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text(
-                'Date: ${_date(sale.createdAt)}',
-                style: pw.TextStyle(color: SaleInvoicePdf._ink, fontSize: 10),
-              ),
-              pw.SizedBox(height: 4),
-              pw.Text(
-                'Payment: ${_titleCase(sale.paymentStatus)}',
-                style: pw.TextStyle(
-                  color: SaleInvoicePdf._ink,
-                  fontSize: 10,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
+              _meta('M/S', _customerName(sale)),
+              _meta('Contact No', _optional(sale.customerPhone)),
             ],
           ),
         ),
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.end,
-          children: [
-            pw.Text(
-              'No: ${sale.saleNumber}',
-              style: pw.TextStyle(
-                color: SaleInvoicePdf._ink,
-                fontSize: 11,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-            pw.SizedBox(height: 2),
-            pw.Text(
-              'INVOICE',
-              style: pw.TextStyle(
-                color: SaleInvoicePdf._ink,
-                fontSize: 30,
-                letterSpacing: 1,
-              ),
-            ),
-          ],
+        pw.SizedBox(width: 30),
+        pw.Expanded(
+          child: pw.Column(
+            children: [
+              _meta('Invoice No.', _invoiceNumber(sale)),
+              _meta('Invoice Date', _date(sale.createdAt)),
+              _meta('Payment Status', _titleCase(sale.paymentStatus)),
+              _meta('Mode of Payment', _titleCase(sale.paymentMethod)),
+            ],
+          ),
         ),
       ],
     );
   }
+
+  pw.Widget _meta(String label, String value) => pw.Padding(
+    padding: const pw.EdgeInsets.only(bottom: 8),
+    child: pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.SizedBox(
+          width: 82,
+          child: pw.Text(
+            label,
+            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+          ),
+        ),
+        pw.Text(':', style: const pw.TextStyle(fontSize: 9)),
+        pw.SizedBox(width: 7),
+        pw.Expanded(
+          child: pw.Text(value, style: const pw.TextStyle(fontSize: 9)),
+        ),
+      ],
+    ),
+  );
 }
 
-class _BillTo extends pw.StatelessWidget {
-  _BillTo({required this.sale});
+class _ItemsTable extends pw.StatelessWidget {
+  _ItemsTable({required this.sale});
 
   final SaleEntity sale;
 
   @override
   pw.Widget build(pw.Context context) {
-    final phone = sale.customerPhone?.trim();
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Text(
-          _customerName(sale),
-          style: pw.TextStyle(
-            color: SaleInvoicePdf._ink,
-            fontSize: 11.5,
-            fontWeight: pw.FontWeight.bold,
-          ),
-        ),
-        if (phone != null && phone.isNotEmpty) ...[
-          pw.SizedBox(height: 3),
-          pw.Text(
-            phone,
-            style: pw.TextStyle(color: SaleInvoicePdf._muted, fontSize: 9.5),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-// ── Items table ────────────────────────────────────────────────────────────
-class _ItemsTable extends pw.StatelessWidget {
-  _ItemsTable({required this.items});
-
-  final List<SaleItemEntity> items;
-
-  @override
-  pw.Widget build(pw.Context context) {
+    final fillerRows = (10 - sale.items.length).clamp(0, 7);
     return pw.Table(
+      border: pw.TableBorder.all(color: SaleInvoicePdf._ink, width: 0.8),
       columnWidths: const {
-        0: pw.FlexColumnWidth(3.2),
-        1: pw.FlexColumnWidth(1.4),
-        2: pw.FlexColumnWidth(1),
-        3: pw.FlexColumnWidth(1.4),
+        0: pw.FlexColumnWidth(0.55),
+        1: pw.FlexColumnWidth(1.05),
+        2: pw.FlexColumnWidth(3.45),
+        3: pw.FlexColumnWidth(1.05),
+        4: pw.FlexColumnWidth(0.75),
+        5: pw.FlexColumnWidth(1.25),
+        6: pw.FlexColumnWidth(1.25),
+        7: pw.FlexColumnWidth(1.5),
       },
       children: [
         pw.TableRow(
-          decoration: const pw.BoxDecoration(color: SaleInvoicePdf._band),
           children: [
-            _HeadCell('Description'),
-            _HeadCell('Unit Cost'),
-            _HeadCell('Qty'),
-            _HeadCell('Amount', alignRight: true),
+            for (final label in const [
+              'S.N.',
+              'HS Code',
+              'Description',
+              'Quantity',
+              'Unit',
+              'Rate',
+              'Discount',
+              'Amount',
+            ])
+              _cell(label, header: true, height: 28),
           ],
         ),
-        for (final item in items) _row(item),
-      ],
-    );
-  }
-
-  pw.TableRow _row(SaleItemEntity item) {
-    final category = item.categoryName?.trim();
-    return pw.TableRow(
-      decoration: const pw.BoxDecoration(
-        border: pw.Border(
-          bottom: pw.BorderSide(color: SaleInvoicePdf._line, width: 0.8),
-        ),
-      ),
-      children: [
-        pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
+        for (var index = 0; index < sale.items.length; index++)
+          _itemRow(index, sale.items[index]),
+        for (var index = 0; index < fillerRows; index++)
+          pw.TableRow(
             children: [
-              pw.Text(
-                item.productName,
-                style: pw.TextStyle(color: SaleInvoicePdf._ink, fontSize: 10),
-              ),
-              if (category != null && category.isNotEmpty) ...[
-                pw.SizedBox(height: 2),
-                pw.Text(
-                  category,
-                  style: pw.TextStyle(
-                    color: SaleInvoicePdf._muted,
-                    fontSize: 7.5,
-                  ),
-                ),
-              ],
+              for (var column = 0; column < 8; column++) _cell('', height: 28),
             ],
           ),
-        ),
-        _BodyCell(_money(item.unitSellingPrice)),
-        _BodyCell(_quantity(item.quantity)),
-        _BodyCell(_money(item.netSales), alignRight: true, bold: true),
       ],
     );
   }
-}
 
-class _HeadCell extends pw.StatelessWidget {
-  _HeadCell(this.text, {this.alignRight = false});
-
-  final String text;
-  final bool alignRight;
-
-  @override
-  pw.Widget build(pw.Context context) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      child: pw.Text(
-        text,
-        textAlign: alignRight ? pw.TextAlign.right : pw.TextAlign.left,
-        style: pw.TextStyle(
-          color: SaleInvoicePdf._white,
-          fontSize: 9.5,
-          fontWeight: pw.FontWeight.bold,
-        ),
-      ),
-    );
-  }
-}
-
-class _BodyCell extends pw.StatelessWidget {
-  _BodyCell(this.text, {this.alignRight = false, this.bold = false});
-
-  final String text;
-  final bool alignRight;
-  final bool bold;
-
-  @override
-  pw.Widget build(pw.Context context) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-      child: pw.Text(
-        text,
-        textAlign: alignRight ? pw.TextAlign.right : pw.TextAlign.left,
-        style: pw.TextStyle(
-          color: SaleInvoicePdf._ink,
-          fontSize: 10,
-          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-        ),
-      ),
-    );
-  }
-}
-
-// ── Payment meta + totals ──────────────────────────────────────────────────
-class _PaymentMeta extends pw.StatelessWidget {
-  _PaymentMeta({required this.sale});
-
-  final SaleEntity sale;
-
-  @override
-  pw.Widget build(pw.Context context) {
-    final note = sale.note?.trim();
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
+  pw.TableRow _itemRow(int index, SaleItemEntity item) {
+    return pw.TableRow(
       children: [
-        pw.Text(
-          'PAYMENT DETAILS',
-          style: pw.TextStyle(
-            color: SaleInvoicePdf._muted,
-            fontSize: 8,
-            letterSpacing: 1,
-            fontWeight: pw.FontWeight.bold,
-          ),
-        ),
-        pw.SizedBox(height: 6),
-        _metaLine('Method', _titleCase(sale.paymentMethod)),
-        _metaLine('Status', _titleCase(sale.paymentStatus)),
-        _metaLine('Items', _quantity(sale.quantitySold)),
-        if (note != null && note.isNotEmpty) ...[
-          pw.SizedBox(height: 10),
-          pw.Text(
-            'Note',
-            style: pw.TextStyle(
-              color: SaleInvoicePdf._ink,
-              fontSize: 9,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-          pw.SizedBox(height: 3),
-          pw.Text(
-            note,
-            style: pw.TextStyle(color: SaleInvoicePdf._muted, fontSize: 9),
-          ),
-        ],
+        _cell('${index + 1}', align: pw.TextAlign.center),
+        _cell(item.sku.trim().isEmpty ? '-' : item.sku),
+        _cell(item.productName),
+        _cell(_quantity(item.quantity), align: pw.TextAlign.center),
+        _cell('Pcs', align: pw.TextAlign.center),
+        _cell(_amount(item.unitSellingPrice), align: pw.TextAlign.right),
+        _cell(_amount(item.discount), align: pw.TextAlign.right),
+        _cell(_amount(item.netSales), align: pw.TextAlign.right),
       ],
-    );
-  }
-
-  pw.Widget _metaLine(String label, String value) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 3),
-      child: pw.Row(
-        children: [
-          pw.SizedBox(
-            width: 60,
-            child: pw.Text(
-              label,
-              style: pw.TextStyle(color: SaleInvoicePdf._muted, fontSize: 9),
-            ),
-          ),
-          pw.Text(
-            value,
-            style: pw.TextStyle(
-              color: SaleInvoicePdf._ink,
-              fontSize: 9,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
 
-class _Totals extends pw.StatelessWidget {
-  _Totals({required this.sale});
+pw.Widget _cell(
+  String value, {
+  bool header = false,
+  double height = 30,
+  pw.TextAlign align = pw.TextAlign.left,
+}) {
+  return pw.Container(
+    height: height,
+    alignment: header ? pw.Alignment.center : pw.Alignment.centerLeft,
+    padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+    child: pw.Text(
+      value,
+      textAlign: header ? pw.TextAlign.center : align,
+      style: pw.TextStyle(
+        fontSize: header ? 8 : 8.5,
+        fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
+      ),
+    ),
+  );
+}
+
+class _Summary extends pw.StatelessWidget {
+  _Summary({required this.sale});
 
   final SaleEntity sale;
 
   @override
   pw.Widget build(pw.Context context) {
-    return pw.Container(
-      width: 240,
-      child: pw.Column(
-        children: [
-          _line('Sub Total', sale.subtotal),
-          if (sale.discount > 0) _line('Discount', -sale.discount),
-          if (sale.tax > 0) _line('Tax', sale.tax),
-          _line('Less Deposit', sale.paidAmount),
-          _divider(),
-          _line(
-            'Balance Due',
-            sale.balanceDue,
-            bold: true,
-            color: sale.balanceDue > 0
-                ? SaleInvoicePdf._danger
-                : SaleInvoicePdf._ink,
-          ),
-        ],
+    final nonTaxable = sale.tax == 0 ? sale.netSales : 0.0;
+    final taxable = sale.tax > 0 ? sale.netSales : 0.0;
+    final hasDue = sale.balanceDue.abs() >= 0.005;
+    final settlementHeight = (hasDue ? 5 : 4) * 27.3;
+    final note = sale.note?.trim();
+    return pw.Table(
+      border: const pw.TableBorder(
+        left: SaleInvoicePdf._border,
+        right: SaleInvoicePdf._border,
+        bottom: SaleInvoicePdf._border,
+        horizontalInside: SaleInvoicePdf._border,
+        verticalInside: SaleInvoicePdf._border,
       ),
+      columnWidths: const {
+        0: pw.FlexColumnWidth(4.55),
+        1: pw.FlexColumnWidth(4.3),
+        2: pw.FlexColumnWidth(1.5),
+      },
+      children: [
+        pw.TableRow(
+          children: [
+            pw.Container(
+              height: 82,
+              padding: const pw.EdgeInsets.all(8),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  _bold('In Words:'),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    _amountInWords(sale.totalAmount),
+                    style: const pw.TextStyle(fontSize: 8.5),
+                  ),
+                ],
+              ),
+            ),
+            pw.Column(
+              children: [
+                _totalLabel('Gross Amount'),
+                _totalLabel('Discount'),
+                _totalLabel('Non Taxable Amount'),
+              ],
+            ),
+            pw.Column(
+              children: [
+                _totalValue(sale.subtotal),
+                _totalValue(sale.discount),
+                _totalValue(nonTaxable),
+              ],
+            ),
+          ],
+        ),
+        pw.TableRow(
+          children: [
+            pw.Container(
+              height: settlementHeight,
+              padding: const pw.EdgeInsets.all(8),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  _bold('Remarks:'),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    note == null || note.isEmpty
+                        ? 'Goods once sold will not be taken back.'
+                        : note,
+                    style: const pw.TextStyle(fontSize: 8.5),
+                  ),
+                ],
+              ),
+            ),
+            pw.Column(
+              children: [
+                _totalLabel('Taxable Amount'),
+                _totalLabel(_taxLabel(sale)),
+                _totalLabel('Net Amount', strong: true),
+                _totalLabel('Paid Amount'),
+                if (hasDue) _totalLabel('Due Amount', strong: true),
+              ],
+            ),
+            pw.Column(
+              children: [
+                _totalValue(taxable),
+                _totalValue(sale.tax),
+                _totalValue(sale.totalAmount, strong: true),
+                _totalValue(sale.paidAmount),
+                if (hasDue) _totalValue(sale.balanceDue, strong: true),
+              ],
+            ),
+          ],
+        ),
+      ],
     );
   }
 
-  pw.Widget _divider() => pw.Padding(
-    padding: const pw.EdgeInsets.symmetric(vertical: 8),
-    child: pw.Container(height: 0.8, color: SaleInvoicePdf._line),
+  pw.Widget _bold(String text) => pw.Text(
+    text,
+    style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
   );
 
-  pw.Widget _line(
-    String label,
-    double value, {
-    bool bold = false,
-    PdfColor? color,
-  }) {
+  pw.Widget _totalLabel(String text, {bool strong = false}) => pw.Container(
+    height: 27.3,
+    alignment: pw.Alignment.centerRight,
+    padding: const pw.EdgeInsets.symmetric(horizontal: 7),
+    decoration: const pw.BoxDecoration(
+      border: pw.Border(bottom: SaleInvoicePdf._border),
+    ),
+    child: pw.Text(
+      text,
+      textAlign: pw.TextAlign.right,
+      style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+    ),
+  );
+
+  pw.Widget _totalValue(double value, {bool strong = false}) => pw.Container(
+    height: 27.3,
+    alignment: pw.Alignment.centerRight,
+    padding: const pw.EdgeInsets.symmetric(horizontal: 7),
+    decoration: const pw.BoxDecoration(
+      border: pw.Border(bottom: SaleInvoicePdf._border),
+    ),
+    child: pw.Text(
+      _amount(value),
+      textAlign: pw.TextAlign.right,
+      style: pw.TextStyle(
+        fontSize: 8.5,
+        fontWeight: strong ? pw.FontWeight.bold : pw.FontWeight.normal,
+      ),
+    ),
+  );
+}
+
+class _Signatures extends pw.StatelessWidget {
+  @override
+  pw.Widget build(pw.Context context) {
     return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+      padding: const pw.EdgeInsets.fromLTRB(26, 26, 26, 0),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          pw.Text(
-            label,
-            style: pw.TextStyle(
-              color: bold ? SaleInvoicePdf._ink : SaleInvoicePdf._muted,
-              fontSize: bold ? 11 : 10,
-              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-            ),
-          ),
-          pw.Text(
-            _money(value),
-            style: pw.TextStyle(
-              color: color ?? SaleInvoicePdf._ink,
-              fontSize: bold ? 11 : 10,
-              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-            ),
-          ),
+          _signature('Entry By'),
+          _signature('Received By'),
+          _signature('Authorised Signature'),
         ],
       ),
     );
   }
-}
 
-// ── Footer band ────────────────────────────────────────────────────────────
-class _Footer extends pw.StatelessWidget {
-  _Footer({required this.sale});
-
-  final SaleEntity sale;
-
-  @override
-  pw.Widget build(pw.Context context) {
-    final terms = sale.note?.trim();
-    return pw.Container(
-      width: double.infinity,
-      color: SaleInvoicePdf._band,
-      padding: const pw.EdgeInsets.fromLTRB(40, 20, 40, 20),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.center,
-        children: [
-          pw.Expanded(
-            child: pw.Text(
-              (terms == null || terms.isEmpty)
-                  ? 'All remaining amounts are due on the first of the following month, pending previous payment arrangements.'
-                  : terms,
-              style: pw.TextStyle(
-                color: SaleInvoicePdf._whiteMuted,
-                fontSize: 8.5,
-                lineSpacing: 2,
-              ),
-            ),
-          ),
-          pw.SizedBox(width: 24),
-          pw.Expanded(
-            child: pw.Text(
-              'Thank you for your business!',
-              style: pw.TextStyle(color: SaleInvoicePdf._white, fontSize: 10.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  pw.Widget _signature(String label) => pw.SizedBox(
+    width: 105,
+    child: pw.Column(
+      children: [
+        pw.Container(height: 0.8, color: SaleInvoicePdf._ink),
+        pw.SizedBox(height: 4),
+        pw.Text(
+          label,
+          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+        ),
+      ],
+    ),
+  );
 }
 
 class _VoidBanner extends pw.StatelessWidget {
   @override
-  pw.Widget build(pw.Context context) {
-    return pw.Container(
-      width: double.infinity,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: pw.BoxDecoration(
-        color: const PdfColor.fromInt(0xFFFEE2E2),
-        borderRadius: pw.BorderRadius.circular(6),
-      ),
-      child: pw.Text(
-        'VOIDED INVOICE',
-        textAlign: pw.TextAlign.center,
-        style: pw.TextStyle(
-          color: SaleInvoicePdf._danger,
-          fontSize: 10,
-          fontWeight: pw.FontWeight.bold,
-          letterSpacing: 1,
-        ),
-      ),
-    );
-  }
+  pw.Widget build(pw.Context context) => pw.Container(
+    width: double.infinity,
+    padding: const pw.EdgeInsets.symmetric(vertical: 6),
+    decoration: pw.BoxDecoration(border: pw.Border.all(width: 1.2)),
+    child: pw.Text(
+      'VOIDED INVOICE',
+      textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+    ),
+  );
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
-List<String> _contactLines(ShopEntity shop) {
-  final lines = <String>[
-    if (shop.phone.trim().isNotEmpty) 'Phone: ${shop.phone.trim()}',
-    if (shop.address.trim().isNotEmpty) shop.address.trim(),
-    if (shop.shopType.trim().isNotEmpty) 'Type: ${shop.shopType.trim()}',
-    if (shop.registrationNumber.trim().isNotEmpty)
-      'Reg No: ${shop.registrationNumber.trim()}',
-  ];
-  // Always give the header a contact area even when a field is missing.
-  if (lines.isEmpty) lines.add('Contact details not available');
-  return lines;
-}
-
-String _money(double value) {
-  final sign = value < 0 ? '-' : '';
-  return '$sign Rs. ${value.abs().toStringAsFixed(2)}';
-}
-
-String _quantity(double value) {
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(2);
+String _optional(String? value) {
+  final trimmed = value?.trim();
+  return trimmed == null || trimmed.isEmpty ? '-' : trimmed;
 }
 
 String _customerName(SaleEntity sale) {
   final name = sale.customerName?.trim();
-  return name == null || name.isEmpty ? 'Walk-in customer' : name;
+  return name == null || name.isEmpty ? 'Walk-in Customer' : name;
 }
 
-String _date(DateTime value) {
-  final local = value.toLocal();
-  final day = local.day.toString().padLeft(2, '0');
-  final month = local.month.toString().padLeft(2, '0');
-  return '$day/$month/${local.year}';
-}
-
-String _titleCase(String value) {
-  return value
-      .trim()
-      .replaceAll('_', ' ')
-      .split(' ')
-      .where((part) => part.isNotEmpty)
-      .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
-      .join(' ');
+String _invoiceNumber(SaleEntity sale) {
+  final number = sale.saleNumber.trim();
+  if (number.isNotEmpty) return number;
+  final id = sale.id.trim();
+  return id.isEmpty ? 'N/A' : id.toUpperCase();
 }
 
 String _initials(String value) {
@@ -659,11 +508,141 @@ String _initials(String value) {
       .split(RegExp(r'\s+'))
       .where((part) => part.isNotEmpty)
       .toList();
-  if (parts.isEmpty) return 'K';
+  if (parts.isEmpty) return 'KS';
   if (parts.length == 1) {
-    return parts.first
-        .substring(0, parts.first.length > 1 ? 2 : 1)
-        .toUpperCase();
+    final word = parts.first;
+    return word.substring(0, word.length > 1 ? 2 : 1).toUpperCase();
   }
   return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+}
+
+String _amount(double value) {
+  final sign = value < 0 ? '-' : '';
+  final fixed = value.abs().toStringAsFixed(2);
+  final parts = fixed.split('.');
+  final digits = parts.first;
+  final grouped = <String>[];
+  var end = digits.length;
+  while (end > 3) {
+    grouped.insert(0, digits.substring(end - 3, end));
+    end -= 3;
+  }
+  grouped.insert(0, digits.substring(0, end));
+  return '$sign${grouped.join(',')}.${parts.last}';
+}
+
+String _quantity(double value) => value == value.roundToDouble()
+    ? value.toStringAsFixed(0)
+    : value.toStringAsFixed(2);
+
+String _date(DateTime value) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final local = value.toLocal();
+  return '${local.day.toString().padLeft(2, '0')} ${months[local.month - 1]} ${local.year}';
+}
+
+String _titleCase(String value) => value
+    .trim()
+    .replaceAll('_', ' ')
+    .split(RegExp(r'\s+'))
+    .where((part) => part.isNotEmpty)
+    .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+    .join(' ');
+
+String _amountInWords(double value) {
+  final rupees = value.abs().floor();
+  final paisa = ((value.abs() - rupees) * 100).round();
+  final words = _numberInWords(rupees);
+  final paisaWords = paisa == 0 ? '' : ' and ${_numberInWords(paisa)} Paisa';
+  final prefix = value < 0 ? 'Minus ' : '';
+  return '${prefix}Rupees $words$paisaWords Only';
+}
+
+String _taxLabel(SaleEntity sale) {
+  if (sale.tax <= 0 || sale.netSales <= 0) return 'VAT';
+  final rate = sale.tax / sale.netSales * 100;
+  final formatted = rate == rate.roundToDouble()
+      ? rate.toStringAsFixed(0)
+      : rate.toStringAsFixed(2);
+  return 'VAT $formatted%';
+}
+
+String _numberInWords(int value) {
+  if (value == 0) return 'Zero';
+  const ones = [
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
+  ];
+  const tens = [
+    '',
+    '',
+    'Twenty',
+    'Thirty',
+    'Forty',
+    'Fifty',
+    'Sixty',
+    'Seventy',
+    'Eighty',
+    'Ninety',
+  ];
+
+  String belowThousand(int number) {
+    final words = <String>[];
+    if (number >= 100) {
+      words.add('${ones[number ~/ 100]} Hundred');
+      number %= 100;
+    }
+    if (number >= 20) {
+      words.add(tens[number ~/ 10]);
+      number %= 10;
+    }
+    if (number > 0) words.add(ones[number]);
+    return words.join(' ');
+  }
+
+  final words = <String>[];
+  var remaining = value;
+  for (final unit in const [
+    (10000000, 'Crore'),
+    (100000, 'Lakh'),
+    (1000, 'Thousand'),
+  ]) {
+    if (remaining >= unit.$1) {
+      words.add('${belowThousand(remaining ~/ unit.$1)} ${unit.$2}');
+      remaining %= unit.$1;
+    }
+  }
+  if (remaining > 0) words.add(belowThousand(remaining));
+  return words.join(' ');
 }

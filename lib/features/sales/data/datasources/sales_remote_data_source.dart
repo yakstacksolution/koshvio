@@ -45,17 +45,41 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
     String shopId, {
     PageQuery page = const PageQuery(),
   }) async {
-    final snapshot = await _sales.where('shop_id', isEqualTo: shopId).get();
-    final docs = _sortNewestFirst(snapshot.docs);
-    final pageDocs = _slicePage(docs, page);
-    final sales = pageDocs
+    Query<Map<String, dynamic>> query = _sales
+        .where('shop_id', isEqualTo: shopId)
+        .orderBy('created_at', descending: true)
+        .orderBy(FieldPath.documentId, descending: true)
+        .limit(page.limit);
+    if (page.startAfter != null) {
+      query = query.startAfterDocument(page.startAfter!);
+    }
+
+    QuerySnapshot<Map<String, dynamic>> snapshot;
+    try {
+      snapshot = await query.get();
+    } on FirebaseException catch (error) {
+      if (!{'failed-precondition', 'invalid-argument'}.contains(error.code)) {
+        rethrow;
+      }
+      final fallback = await _sales.where('shop_id', isEqualTo: shopId).get();
+      final sales =
+          fallback.docs
+              .map((doc) => SaleModel.fromFirestore(doc.data(), doc.id))
+              .toList()
+            ..sort((a, b) {
+              final date = b.createdAt.compareTo(a.createdAt);
+              return date != 0 ? date : b.id.compareTo(a.id);
+            });
+      return PageResult(items: sales, hasMore: false);
+    }
+
+    final sales = snapshot.docs
         .map((doc) => SaleModel.fromFirestore(doc.data(), doc.id))
         .toList();
-
     return PageResult(
       items: sales,
-      cursor: pageDocs.isNotEmpty ? pageDocs.last : page.startAfter,
-      hasMore: _hasMore(docs, pageDocs),
+      cursor: snapshot.docs.isNotEmpty ? snapshot.docs.last : page.startAfter,
+      hasMore: snapshot.docs.length == page.limit,
     );
   }
 
@@ -73,9 +97,8 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
     }
 
     final saleRef = _sales.doc();
-    final saleNumber =
-        'SALE-${DateTime.now().millisecondsSinceEpoch}-${saleRef.id.substring(0, 4).toUpperCase()}';
     final createdAt = DateTime.now();
+    final saleNumber = _newInvoiceNumber(createdAt, saleRef.id);
     final createdTs = nowTs();
     late SaleModel createdSale;
 
@@ -433,42 +456,12 @@ class SalesRemoteDataSourceImpl implements SalesRemoteDataSource {
   }
 }
 
-List<QueryDocumentSnapshot<Map<String, dynamic>>> _sortNewestFirst(
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-) {
-  return List<QueryDocumentSnapshot<Map<String, dynamic>>>.of(docs)
-    ..sort((a, b) {
-      final createdCompare = _createdAt(b).compareTo(_createdAt(a));
-      if (createdCompare != 0) return createdCompare;
-      return b.id.compareTo(a.id);
-    });
-}
-
-List<QueryDocumentSnapshot<Map<String, dynamic>>> _slicePage(
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-  PageQuery page,
-) {
-  final cursorId = page.startAfter?.id;
-  final startIndex = cursorId == null
-      ? 0
-      : docs.indexWhere((doc) => doc.id == cursorId) + 1;
-  final safeStart = startIndex < 0 ? 0 : startIndex;
-  final end = (safeStart + page.limit).clamp(0, docs.length);
-  return docs.sublist(safeStart, end);
-}
-
-bool _hasMore(
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> pageDocs,
-) {
-  if (pageDocs.isEmpty) return false;
-  return docs.last.id != pageDocs.last.id;
-}
-
-DateTime _createdAt(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
-  final raw = doc.data()['created_at'];
-  if (raw is Timestamp) return raw.toDate();
-  if (raw is DateTime) return raw;
-  if (raw is String) return DateTime.tryParse(raw) ?? DateTime(0);
-  return DateTime(0);
+String _newInvoiceNumber(DateTime date, String documentId) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  final datePart = '${date.year}${two(date.month)}${two(date.day)}';
+  final timePart = '${two(date.hour)}${two(date.minute)}${two(date.second)}';
+  final suffix = documentId
+      .substring(0, documentId.length.clamp(0, 4))
+      .toUpperCase();
+  return 'INV-$datePart-$timePart-$suffix';
 }

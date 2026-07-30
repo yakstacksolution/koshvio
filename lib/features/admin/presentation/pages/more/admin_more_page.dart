@@ -10,6 +10,7 @@ import '../../widgets/admin_widgets.dart';
 import '../activity/activity_logs_page.dart';
 import '../config/config_page.dart';
 import '../notifications/notifications_page.dart';
+import '../payments/subscription_requests_page.dart';
 import '../profile/admin_profile_page.dart';
 import '../users/user_list_page.dart';
 
@@ -41,6 +42,13 @@ class AdminMorePage extends StatelessWidget {
         'Manage platform users',
         (_) => const UserListPage(),
         accent: AppColors.primary,
+      ),
+      _MoreItem(
+        Icons.receipt_long_rounded,
+        'Subscription requests',
+        'Approve registrations & renewals',
+        (_) => const SubscriptionRequestsPage(),
+        accent: AppColors.success,
       ),
       _MoreItem(
         Icons.tune_rounded,

@@ -17,6 +17,7 @@ class CreateShopRequested extends ShopEvent {
   final String address;
   final String phone;
   final String registrationNumber;
+  final String panVatNumber;
   final String? logoUrl;
   final String registrationProofPath;
   final SubscriptionPlan plan;
@@ -27,7 +28,8 @@ class CreateShopRequested extends ShopEvent {
     required this.shopType,
     required this.address,
     this.phone = '',
-    required this.registrationNumber,
+    this.registrationNumber = '',
+    this.panVatNumber = '',
     this.logoUrl,
     required this.registrationProofPath,
     required this.plan,
@@ -41,6 +43,7 @@ class CreateShopRequested extends ShopEvent {
     address,
     phone,
     registrationNumber,
+    panVatNumber,
     logoUrl,
     registrationProofPath,
     plan,
@@ -55,6 +58,7 @@ class UpdateShopRequested extends ShopEvent {
   final String address;
   final String phone;
   final String registrationNumber;
+  final String panVatNumber;
   final String? logoUrl;
 
   const UpdateShopRequested({
@@ -64,7 +68,8 @@ class UpdateShopRequested extends ShopEvent {
     required this.shopType,
     required this.address,
     this.phone = '',
-    required this.registrationNumber,
+    this.registrationNumber = '',
+    this.panVatNumber = '',
     this.logoUrl,
   });
 
@@ -77,6 +82,7 @@ class UpdateShopRequested extends ShopEvent {
     address,
     phone,
     registrationNumber,
+    panVatNumber,
     logoUrl,
   ];
 }

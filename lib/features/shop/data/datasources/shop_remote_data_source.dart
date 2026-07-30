@@ -14,7 +14,8 @@ abstract class ShopRemoteDataSource {
     required String shopType,
     required String address,
     String phone = '',
-    required String registrationNumber,
+    String registrationNumber = '',
+    String panVatNumber = '',
     String? logoUrl,
     required String registrationProofPath,
     required SubscriptionPlan plan,
@@ -75,10 +76,18 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
         snapshot.docs
             .map((doc) {
               final data = doc.data();
+              final hasUnit = data['duration_unit'] != null;
               return SubscriptionPlan(
                 id: doc.id,
                 label: data['label'] as String? ?? 'Subscription',
-                durationMonths: (data['duration_months'] as num?)?.toInt() ?? 1,
+                durationValue: hasUnit
+                    ? (data['duration_value'] as num?)?.toInt() ?? 1
+                    : (data['duration_months'] as num?)?.toInt() ?? 1,
+                durationUnit: hasUnit
+                    ? planDurationUnitFromString(
+                        data['duration_unit'] as String?,
+                      )
+                    : PlanDurationUnit.month,
                 price: (data['price'] as num?)?.toDouble() ?? 0,
                 currency: data['currency'] as String? ?? 'Rs.',
                 active: data['active'] as bool? ?? true,
@@ -98,7 +107,8 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
     required String shopType,
     required String address,
     String phone = '',
-    required String registrationNumber,
+    String registrationNumber = '',
+    String panVatNumber = '',
     String? logoUrl,
     required String registrationProofPath,
     required SubscriptionPlan plan,
@@ -131,6 +141,8 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
           'plan_id': plan.id,
           'plan_label': plan.label,
           'duration_months': plan.durationMonths,
+          'duration_value': plan.durationValue,
+          'duration_unit': planDurationUnitToString(plan.durationUnit),
           'amount': plan.price,
           'status': 'pending',
           'last_payment_id': paymentRef.id,
@@ -175,6 +187,7 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
         address: address,
         phone: phone,
         registrationNumber: registrationNumber,
+        panVatNumber: panVatNumber,
         logoUrl: logoUrl,
         userId: userId,
         createdAt: now,
@@ -190,6 +203,8 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
         'plan_id': plan.id,
         'plan_label': plan.label,
         'duration_months': plan.durationMonths,
+        'duration_value': plan.durationValue,
+        'duration_unit': planDurationUnitToString(plan.durationUnit),
         'amount': plan.price,
         'proof_url': proof.secureUrl,
         'proof_public_id': proof.publicId,
@@ -635,6 +650,8 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
       'plan_id': plan.id,
       'plan_label': plan.label,
       'duration_months': plan.durationMonths,
+      'duration_value': plan.durationValue,
+      'duration_unit': planDurationUnitToString(plan.durationUnit),
       'amount': plan.price,
       'proof_url': proof.secureUrl,
       'proof_public_id': proof.publicId,
@@ -642,17 +659,18 @@ class ShopRemoteDataSourceImpl implements ShopRemoteDataSource {
       'submitted_by': userId,
       'submitted_at': FieldValue.serverTimestamp(),
     });
-    batch.set(businessRef, {
-      'subscription': {
-        'plan_id': plan.id,
-        'plan_label': plan.label,
-        'duration_months': plan.durationMonths,
-        'amount': plan.price,
-        'status': 'pending',
-        'last_payment_id': paymentRef.id,
-      },
+    // Preserve the current expiry while the renewal is under review.
+    batch.update(businessRef, {
+      'subscription.plan_id': plan.id,
+      'subscription.plan_label': plan.label,
+      'subscription.duration_months': plan.durationMonths,
+      'subscription.duration_value': plan.durationValue,
+      'subscription.duration_unit': planDurationUnitToString(plan.durationUnit),
+      'subscription.amount': plan.price,
+      'subscription.status': 'pending',
+      'subscription.last_payment_id': paymentRef.id,
       'updated_at': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    });
 
     await batch.commit();
   }

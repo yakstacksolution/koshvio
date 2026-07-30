@@ -12,6 +12,7 @@ class ShopEntity extends Equatable {
   final String address;
   final String phone;
   final String registrationNumber;
+  final String? panVatNumber;
   final String? logoUrl;
   final String userId;
   final DateTime createdAt;
@@ -35,7 +36,8 @@ class ShopEntity extends Equatable {
     required this.shopType,
     required this.address,
     this.phone = '',
-    required this.registrationNumber,
+    this.registrationNumber = '',
+    this.panVatNumber,
     this.logoUrl,
     required this.userId,
     required this.createdAt,
@@ -74,6 +76,7 @@ class ShopEntity extends Equatable {
     address,
     phone,
     registrationNumber,
+    panVatNumber,
     logoUrl,
     userId,
     createdAt,

@@ -7,27 +7,20 @@ import 'package:printing/printing.dart';
 import '../../../shop/domain/entities/shop_entity.dart';
 import '../../domain/report_analytics.dart';
 
-/// Builds a polished, professional A4 business-performance report from the
-/// aggregated [ReportAnalytics]. The layout mirrors the app's invoice PDF: a
-/// brand-green header band carrying the shop identity and reporting period, a
-/// light body with KPI tiles, a profit & loss statement, inventory position,
-/// and ranked product/category tables, closed by a generated-on footer.
+/// Builds a formal monochrome A4 business report matching the tax invoice.
 class ReportPdf {
   ReportPdf._();
 
-  // Palette — matched to the app theme (AppColors.primaryDark / primary).
-  static const _band = PdfColor.fromInt(0xFF15803D);
-  static const _bandDark = PdfColor.fromInt(0xFF123C2D);
-  static const _ink = PdfColor.fromInt(0xFF1F2937);
-  static const _muted = PdfColor.fromInt(0xFF6B7280);
-  static const _line = PdfColor.fromInt(0xFFE2E8F0);
-  static const _soft = PdfColor.fromInt(0xFFF1F5F9);
+  static const _band = PdfColors.black;
+  static const _ink = PdfColors.black;
+  static const _muted = PdfColor.fromInt(0xFF404040);
+  static const _line = PdfColors.black;
+  static const _soft = PdfColor.fromInt(0xFFD9D9D9);
   static const _white = PdfColor.fromInt(0xFFFFFFFF);
-  static const _whiteMuted = PdfColor.fromInt(0xFFCFEAD8);
-  static const _blue = PdfColor.fromInt(0xFF2563EB);
-  static const _violet = PdfColor.fromInt(0xFF7C3AED);
-  static const _amber = PdfColor.fromInt(0xFFB45309);
-  static const _danger = PdfColor.fromInt(0xFFDC2626);
+  static const _blue = PdfColors.black;
+  static const _violet = PdfColors.black;
+  static const _amber = PdfColors.black;
+  static const _danger = PdfColors.black;
 
   static Future<Uint8List> build({
     required PdfPageFormat format,
@@ -55,7 +48,7 @@ class ReportPdf {
     document.addPage(
       pw.MultiPage(
         pageFormat: format,
-        margin: pw.EdgeInsets.zero,
+        margin: const pw.EdgeInsets.fromLTRB(40, 30, 40, 28),
         theme: pw.ThemeData.withFont(
           base: pw.Font.helvetica(),
           bold: pw.Font.helveticaBold(),
@@ -65,7 +58,7 @@ class ReportPdf {
         footer: (context) => _Footer(analytics: analytics, context: context),
         build: (context) => [
           pw.Padding(
-            padding: const pw.EdgeInsets.fromLTRB(40, 24, 40, 12),
+            padding: const pw.EdgeInsets.fromLTRB(0, 18, 0, 12),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
@@ -103,7 +96,6 @@ class ReportPdf {
   }
 }
 
-// ── Header band ──────────────────────────────────────────────────────────
 class _Header extends pw.StatelessWidget {
   _Header({required this.shop, required this.logo, required this.periodLabel});
 
@@ -115,15 +107,15 @@ class _Header extends pw.StatelessWidget {
   pw.Widget build(pw.Context context) {
     return pw.Container(
       width: double.infinity,
-      color: ReportPdf._band,
-      padding: const pw.EdgeInsets.fromLTRB(40, 34, 40, 20),
+      color: ReportPdf._white,
+      padding: const pw.EdgeInsets.only(bottom: 7),
       child: pw.Column(
         children: [
           pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
               _Logo(shop: shop, logo: logo),
-              pw.SizedBox(width: 16),
+              pw.SizedBox(width: 12),
               pw.Expanded(
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -131,51 +123,78 @@ class _Header extends pw.StatelessWidget {
                     pw.Text(
                       shop.name,
                       style: pw.TextStyle(
-                        color: ReportPdf._white,
-                        fontSize: 22,
+                        color: ReportPdf._ink,
+                        fontSize: 18,
                         fontWeight: pw.FontWeight.bold,
-                        letterSpacing: 0.2,
+                        decoration: pw.TextDecoration.underline,
                       ),
                     ),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      'BUSINESS PERFORMANCE REPORT',
-                      style: pw.TextStyle(
-                        color: ReportPdf._whiteMuted,
-                        fontSize: 8,
-                        letterSpacing: 2.2,
-                        fontWeight: pw.FontWeight.bold,
+                    if (shop.address.trim().isNotEmpty)
+                      _companyLine(shop.address.trim()),
+                    if (shop.phone.trim().isNotEmpty)
+                      _companyLine('Ph.No: ${shop.phone.trim()}'),
+                    if (shop.registrationNumber.trim().isNotEmpty)
+                      _companyLine(
+                        'Reg. No.: ${shop.registrationNumber.trim()}',
                       ),
-                    ),
+                    if (shop.panVatNumber?.trim().isNotEmpty == true)
+                      _companyLine(
+                        'PAN / VAT No.: ${shop.panVatNumber!.trim()}',
+                      ),
                   ],
                 ),
               ),
-              pw.Container(
-                padding: const pw.EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: pw.BoxDecoration(
-                  color: ReportPdf._bandDark,
-                  borderRadius: pw.BorderRadius.circular(20),
-                ),
-                child: pw.Text(
-                  periodLabel,
-                  style: pw.TextStyle(
-                    color: ReportPdf._whiteMuted,
-                    fontSize: 9,
-                    fontWeight: pw.FontWeight.bold,
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(
+                    'REPORTING PERIOD',
+                    style: pw.TextStyle(
+                      fontSize: 8,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
                   ),
-                ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    periodLabel,
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ],
               ),
             ],
           ),
-          pw.SizedBox(height: 20),
-          pw.Container(height: 1, color: ReportPdf._whiteMuted),
+          pw.SizedBox(height: 7),
+          pw.Container(height: 0.8, color: ReportPdf._ink),
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 5),
+            child: pw.Text(
+              'BUSINESS PERFORMANCE REPORT',
+              style: pw.TextStyle(
+                color: ReportPdf._ink,
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                decoration: pw.TextDecoration.underline,
+              ),
+            ),
+          ),
+          pw.Container(height: 0.8, color: ReportPdf._ink),
         ],
       ),
     );
   }
+
+  pw.Widget _companyLine(String value) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 3),
+    child: pw.Text(
+      value,
+      style: pw.TextStyle(
+        color: ReportPdf._ink,
+        fontSize: 8.5,
+        fontWeight: pw.FontWeight.bold,
+      ),
+    ),
+  );
 }
 
 class _Logo extends pw.StatelessWidget {
@@ -187,23 +206,27 @@ class _Logo extends pw.StatelessWidget {
   @override
   pw.Widget build(pw.Context context) {
     return pw.Container(
-      width: 56,
-      height: 56,
+      width: 72,
+      height: 62,
       alignment: pw.Alignment.center,
-      decoration: pw.BoxDecoration(
-        shape: pw.BoxShape.circle,
-        border: pw.Border.all(color: ReportPdf._whiteMuted, width: 1.2),
-      ),
       child: logo == null
-          ? pw.Text(
-              _initials(shop.name),
-              style: pw.TextStyle(
-                color: ReportPdf._white,
-                fontSize: 18,
-                fontWeight: pw.FontWeight.bold,
+          ? pw.Container(
+              width: 56,
+              height: 56,
+              alignment: pw.Alignment.center,
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: ReportPdf._ink, width: 0.8),
+              ),
+              child: pw.Text(
+                _initials(shop.name),
+                style: pw.TextStyle(
+                  color: ReportPdf._ink,
+                  fontSize: 17,
+                  fontWeight: pw.FontWeight.bold,
+                ),
               ),
             )
-          : pw.ClipOval(child: pw.Image(logo!, fit: pw.BoxFit.cover)),
+          : pw.Image(logo!, fit: pw.BoxFit.contain),
     );
   }
 }
@@ -262,8 +285,7 @@ class _KpiTile extends pw.StatelessWidget {
       padding: const pw.EdgeInsets.all(12),
       decoration: pw.BoxDecoration(
         color: ReportPdf._white,
-        borderRadius: pw.BorderRadius.circular(10),
-        border: pw.Border.all(color: ReportPdf._line, width: 0.8),
+        border: pw.Border.all(color: ReportPdf._line, width: 0.7),
       ),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -300,8 +322,6 @@ class _SectionTitle extends pw.StatelessWidget {
   pw.Widget build(pw.Context context) {
     return pw.Row(
       children: [
-        pw.Container(width: 3, height: 13, color: ReportPdf._band),
-        pw.SizedBox(width: 8),
         pw.Text(
           title,
           style: pw.TextStyle(
@@ -511,7 +531,7 @@ class _Footer extends pw.StatelessWidget {
     final period = date.hour < 12 ? 'AM' : 'PM';
     return pw.Container(
       width: double.infinity,
-      padding: const pw.EdgeInsets.fromLTRB(40, 12, 40, 16),
+      padding: const pw.EdgeInsets.only(top: 9),
       decoration: const pw.BoxDecoration(
         border: pw.Border(top: pw.BorderSide(color: ReportPdf._line)),
       ),
@@ -519,7 +539,7 @@ class _Footer extends pw.StatelessWidget {
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text(
-            'Generated ${_date(date)} at $hour:$minute $period  •  Koshvio',
+            'Generated ${_date(date)} at $hour:$minute $period - Koshvio',
             style: pw.TextStyle(color: ReportPdf._muted, fontSize: 8),
           ),
           pw.Text(
@@ -546,8 +566,7 @@ class _Card extends pw.StatelessWidget {
       padding: padding,
       decoration: pw.BoxDecoration(
         color: ReportPdf._white,
-        borderRadius: pw.BorderRadius.circular(10),
-        border: pw.Border.all(color: ReportPdf._line, width: 0.8),
+        border: pw.Border.all(color: ReportPdf._line, width: 0.7),
       ),
       child: child,
     );
@@ -614,7 +633,7 @@ pw.Widget _row(
 
 pw.TableRow _headRow(List<String> cells) {
   return pw.TableRow(
-    decoration: const pw.BoxDecoration(color: ReportPdf._band),
+    decoration: const pw.BoxDecoration(color: ReportPdf._soft),
     children: [
       for (var i = 0; i < cells.length; i++)
         pw.Padding(
@@ -623,7 +642,7 @@ pw.TableRow _headRow(List<String> cells) {
             cells[i],
             textAlign: i >= 2 ? pw.TextAlign.right : pw.TextAlign.left,
             style: pw.TextStyle(
-              color: ReportPdf._white,
+              color: ReportPdf._ink,
               fontSize: 8.5,
               fontWeight: pw.FontWeight.bold,
             ),

@@ -19,6 +19,7 @@ class ShopSubscriptionPlanPage extends StatefulWidget {
     required this.address,
     required this.phone,
     required this.registrationNumber,
+    required this.panVatNumber,
     this.logoUrl,
     this.renewalShop,
   });
@@ -29,6 +30,7 @@ class ShopSubscriptionPlanPage extends StatefulWidget {
   final String address;
   final String phone;
   final String registrationNumber;
+  final String panVatNumber;
   final String? logoUrl;
   final ShopEntity? renewalShop;
 
@@ -58,14 +60,8 @@ class _ShopSubscriptionPlanPageState extends State<ShopSubscriptionPlanPage> {
     );
   }
 
-  DateTime _projectedExpiry(SubscriptionPlan plan) {
-    final now = DateTime.now();
-    final targetMonth = now.month - 1 + plan.durationMonths;
-    final year = now.year + targetMonth ~/ 12;
-    final month = targetMonth % 12 + 1;
-    final lastDay = DateTime(year, month + 1, 0).day;
-    return DateTime(year, month, now.day.clamp(1, lastDay));
-  }
+  DateTime _projectedExpiry(SubscriptionPlan plan) =>
+      plan.expiryFrom(DateTime.now());
 
   Future<void> _continue(SubscriptionPlan plan) async {
     final shop = await Navigator.of(context).push<ShopEntity>(
@@ -77,6 +73,7 @@ class _ShopSubscriptionPlanPageState extends State<ShopSubscriptionPlanPage> {
           address: widget.address,
           phone: widget.phone,
           registrationNumber: widget.registrationNumber,
+          panVatNumber: widget.panVatNumber,
           logoUrl: widget.logoUrl,
           plan: plan,
           renewalShop: widget.renewalShop,
@@ -238,7 +235,7 @@ class _PlanOption extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 7),
-                  Text('${plan.durationMonths} month(s)'),
+                  Text(plan.durationLabel),
                   const SizedBox(height: 4),
                   Text(
                     'Projected expiry: ${formatShortDate(projectedExpiry)}',

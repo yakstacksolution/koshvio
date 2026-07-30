@@ -217,6 +217,7 @@ class _ShopAccessLockedViewState extends State<ShopAccessLockedView> {
                           address: shop.address,
                           phone: shop.phone,
                           registrationNumber: shop.registrationNumber,
+                          panVatNumber: shop.panVatNumber ?? '',
                           logoUrl: shop.logoUrl,
                           renewalShop: shop,
                         ),

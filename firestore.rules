@@ -118,7 +118,10 @@ service cloud.firestore {
     }
 
     match /businesses/{bizId} {
-      allow read:  if bizMember(bizId);
+      // Super admins join businesses with shops/payment requests in the admin
+      // panel. Without this, the payment query succeeds but the companion
+      // business query fails and the whole review queue appears empty.
+      allow read:  if isSuperAdmin() || bizMember(bizId);
       allow create: if signedIn() &&
         request.resource.data.owner_id == request.auth.uid &&
         (!request.resource.data.keys().hasAny(['subscription']) ||

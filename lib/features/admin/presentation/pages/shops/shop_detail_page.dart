@@ -6,8 +6,11 @@ import '../../../../../core/widgets/custom_app_bar.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../core/widgets/confirm_action_dialog.dart';
 import '../../../../../core/widgets/koshvio_dialog.dart';
+import '../../../../../injection_container.dart';
 import '../../../domain/entities/admin_shop.dart';
 import '../../../domain/entities/subscription.dart';
+import '../../../domain/entities/subscription_payment.dart';
+import '../../cubit/payment_cubit.dart';
 import '../../cubit/shop_mgmt_cubit.dart';
 import '../../widgets/admin_widgets.dart';
 import 'shop_list_page.dart';
@@ -20,8 +23,11 @@ class ShopDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider.value(
-      value: cubit,
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: cubit),
+        BlocProvider(create: (_) => sl<PaymentCubit>()..load()),
+      ],
       child: _ShopDetailView(shopId: shop.id),
     );
   }
@@ -30,6 +36,28 @@ class ShopDetailPage extends StatelessWidget {
 class _ShopDetailView extends StatelessWidget {
   const _ShopDetailView({required this.shopId});
   final String shopId;
+
+  Future<void> _approveRenewal(
+    BuildContext context,
+    AdminShop shop,
+    SubscriptionPayment payment,
+  ) async {
+    final paymentCubit = context.read<PaymentCubit>();
+    final shopCubit = context.read<ShopMgmtCubit>();
+    await showConfirmActionDialog(
+      context,
+      title: 'Approve renewal',
+      message:
+          'Approve ${payment.planLabel ?? 'this plan'} for "${shop.name}" '
+          'and extend its subscription?',
+      confirmLabel: 'Approve',
+      confirmColor: AppColors.success,
+      action: () async {
+        await paymentCubit.review(payment: payment, approve: true);
+        await shopCubit.load();
+      },
+    );
+  }
 
   Future<void> _changeStatus(
     BuildContext context,
@@ -129,6 +157,16 @@ class _ShopDetailView extends StatelessWidget {
             final now = DateTime.now();
             final sub = shop.subscription;
             final subStatus = sub.effectiveStatus(now);
+            final paymentState = context.watch<PaymentCubit>().state;
+            SubscriptionPayment? pendingRenewal;
+            for (final payment in paymentState.pending) {
+              if (payment.type == 'subscription_renewal' &&
+                  (payment.shopId == shop.id ||
+                      payment.businessId == shop.businessId)) {
+                pendingRenewal = payment;
+                break;
+              }
+            }
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
               children: [
@@ -215,9 +253,35 @@ class _ShopDetailView extends StatelessWidget {
                             ? formatShortDate(sub.expiresAt!)
                             : '—',
                       ),
+                      if (pendingRenewal != null) ...[
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () =>
+                                _approveRenewal(context, shop, pendingRenewal!),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.success,
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            icon: const Icon(
+                              Icons.check_circle_outline_rounded,
+                            ),
+                            label: const Text('Approve renewal'),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
+                if (pendingRenewal?.proofUrl != null &&
+                    pendingRenewal!.proofUrl!.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  AdminSection(
+                    title: 'Renewal payment proof',
+                    child: _ProofPreview(url: pendingRenewal.proofUrl!),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 _StatusActions(
                   shop: shop,

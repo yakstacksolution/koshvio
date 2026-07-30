@@ -84,6 +84,7 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         address: event.address,
         phone: event.phone,
         registrationNumber: event.registrationNumber,
+        panVatNumber: event.panVatNumber,
         logoUrl: event.logoUrl,
         registrationProofPath: event.registrationProofPath,
         plan: event.plan,
@@ -135,6 +136,7 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         'address': event.address,
         'phone': event.phone,
         'registration_number': event.registrationNumber,
+        'pan_vat_number': event.panVatNumber,
         'logo_url': event.logoUrl,
       },
     );
@@ -158,6 +160,7 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
             address: event.address,
             phone: event.phone,
             registrationNumber: event.registrationNumber,
+            panVatNumber: event.panVatNumber,
             logoUrl: event.logoUrl,
             userId: shop.userId,
             createdAt: shop.createdAt,
@@ -200,6 +203,7 @@ class ShopBloc extends Bloc<ShopEvent, ShopState> {
         );
       },
       (_) async {
+        emit(state.copyWith(status: ShopStatus.renewalSubmitted));
         add(const LoadUserShopsRequested());
       },
     );

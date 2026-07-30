@@ -82,6 +82,10 @@ class AdminRepositoryImpl implements AdminRepository {
       });
 
   @override
+  Future<Either<Failure, SubscriptionPlan>> createPlan(SubscriptionPlan plan) =>
+      _guard(() => dataSource.createPlan(plan));
+
+  @override
   Future<Either<Failure, List<SubscriptionPayment>>> getPayments() =>
       _guard(dataSource.getPayments);
 

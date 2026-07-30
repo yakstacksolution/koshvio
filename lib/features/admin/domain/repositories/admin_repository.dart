@@ -51,6 +51,7 @@ abstract class AdminRepository {
   // Subscriptions
   Future<Either<Failure, List<SubscriptionPlan>>> getPlans();
   Future<Either<Failure, Unit>> savePlan(SubscriptionPlan plan);
+  Future<Either<Failure, SubscriptionPlan>> createPlan(SubscriptionPlan plan);
 
   // Payments
   Future<Either<Failure, List<SubscriptionPayment>>> getPayments();

@@ -44,12 +44,41 @@ Map<String, dynamic>? _toStringMap(dynamic value) {
   return null;
 }
 
-DateTime _addMonthsClamped(DateTime date, int months) {
-  final targetMonth = date.month - 1 + months;
-  final year = date.year + targetMonth ~/ 12;
-  final month = targetMonth % 12 + 1;
-  final lastDay = DateTime(year, month + 1, 0).day;
-  return DateTime(year, month, date.day.clamp(1, lastDay));
+/// Reads a plan from a Firestore doc, preferring the unit/value model and
+/// falling back to the legacy month-only `duration_months` field.
+SubscriptionPlan _planFromData(String id, Map<String, dynamic> data) {
+  final hasUnit = data['duration_unit'] != null;
+  final unit = hasUnit
+      ? planDurationUnitFromString(data['duration_unit'] as String?)
+      : PlanDurationUnit.month;
+  final value = hasUnit
+      ? (data['duration_value'] as num?)?.toInt() ?? 1
+      : (data['duration_months'] as num?)?.toInt() ?? 1;
+  return SubscriptionPlan(
+    id: id,
+    label: data['label'] as String? ?? '',
+    durationValue: value,
+    durationUnit: unit,
+    price: _toDouble(data['price']),
+    currency: data['currency'] as String? ?? 'Rs.',
+    active: data['active'] as bool? ?? true,
+    sortOrder: (data['sort_order'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// Firestore payload for a plan. Always writes the unit/value pair, and mirrors
+/// `duration_months` (0 for sub-month units) for backward-compatible readers.
+Map<String, dynamic> _planToData(SubscriptionPlan plan) {
+  return {
+    'label': plan.label,
+    'duration_value': plan.durationValue,
+    'duration_unit': planDurationUnitToString(plan.durationUnit),
+    'duration_months': plan.durationMonths,
+    'price': plan.price,
+    'currency': plan.currency,
+    'active': plan.active,
+    'sort_order': plan.sortOrder,
+  };
 }
 
 /// Platform-wide Firestore access for the super admin panel.
@@ -319,15 +348,7 @@ class AdminRemoteDataSource {
     final snap = await firestore.collection('subscription_plans').get();
     final plans = snap.docs.map((doc) {
       final data = doc.data();
-      return SubscriptionPlan(
-        id: doc.id,
-        label: data['label'] as String? ?? '',
-        durationMonths: (data['duration_months'] as num?)?.toInt() ?? 1,
-        price: _toDouble(data['price']),
-        currency: data['currency'] as String? ?? 'Rs.',
-        active: data['active'] as bool? ?? true,
-        sortOrder: (data['sort_order'] as num?)?.toInt() ?? 0,
-      );
+      return _planFromData(doc.id, data);
     }).toList();
 
     if (plans.isEmpty) return _seedDefaultPlans();
@@ -342,23 +363,16 @@ class AdminRemoteDataSource {
     final result = <SubscriptionPlan>[];
     for (final (label, months, price, order) in _defaultSubscriptionPlans) {
       final ref = firestore.collection('subscription_plans').doc();
-      batch.set(ref, {
-        'label': label,
-        'duration_months': months,
-        'price': price,
-        'currency': 'Rs.',
-        'active': true,
-        'sort_order': order,
-      });
-      result.add(
-        SubscriptionPlan(
-          id: ref.id,
-          label: label,
-          durationMonths: months,
-          price: price,
-          sortOrder: order,
-        ),
+      final plan = SubscriptionPlan(
+        id: ref.id,
+        label: label,
+        durationValue: months,
+        durationUnit: PlanDurationUnit.month,
+        price: price,
+        sortOrder: order,
       );
+      batch.set(ref, _planToData(plan));
+      result.add(plan);
     }
     await batch.commit();
     return result;
@@ -412,14 +426,27 @@ class AdminRemoteDataSource {
   }
 
   Future<void> savePlan(SubscriptionPlan plan) async {
-    await firestore.collection('subscription_plans').doc(plan.id).set({
-      'label': plan.label,
-      'duration_months': plan.durationMonths,
-      'price': plan.price,
-      'currency': plan.currency,
-      'active': plan.active,
-      'sort_order': plan.sortOrder,
-    }, SetOptions(merge: true));
+    await firestore
+        .collection('subscription_plans')
+        .doc(plan.id)
+        .set(_planToData(plan), SetOptions(merge: true));
+  }
+
+  /// Creates a brand-new plan with a generated id and returns it.
+  Future<SubscriptionPlan> createPlan(SubscriptionPlan plan) async {
+    final ref = firestore.collection('subscription_plans').doc();
+    final created = SubscriptionPlan(
+      id: ref.id,
+      label: plan.label,
+      durationValue: plan.durationValue,
+      durationUnit: plan.durationUnit,
+      price: plan.price,
+      currency: plan.currency,
+      active: plan.active,
+      sortOrder: plan.sortOrder,
+    );
+    await ref.set(_planToData(created));
+    return created;
   }
 
   // ── Payments ────────────────────────────────────────────────────────────────
@@ -461,55 +488,121 @@ class AdminRemoteDataSource {
     final paymentRef = firestore
         .collection('subscription_payments')
         .doc(payment.id);
+    final businessRef = payment.businessId.isEmpty
+        ? null
+        : firestore.collection('businesses').doc(payment.businessId);
+    final shopRef = payment.shopId == null || payment.shopId!.isEmpty
+        ? null
+        : firestore.collection('shops').doc(payment.shopId);
+    final planRef = payment.planId.isEmpty
+        ? null
+        : firestore.collection('subscription_plans').doc(payment.planId);
 
-    await paymentRef.set({
-      'status': approve ? 'approved' : 'rejected',
-      'remarks': remarks,
-      'reviewed_by': actor?.uid,
-      'reviewed_at': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    // Keep the decision, subscription state and shop access state atomic.
+    // This also prevents a repeated approval from extending a plan twice.
+    await firestore.runTransaction((transaction) async {
+      final paymentSnap = await transaction.get(paymentRef);
+      if (!paymentSnap.exists) {
+        throw StateError('Payment request no longer exists.');
+      }
+      final paymentData = paymentSnap.data()!;
+      if (paymentData['status'] != 'pending') {
+        throw StateError('This payment request has already been reviewed.');
+      }
 
-    if (approve && payment.businessId.isNotEmpty) {
-      await _activateBusinessSubscription(
-        payment.businessId,
-        planId: payment.planId,
-        planLabel: payment.planLabel,
-        paymentId: payment.id,
-      );
-      if (payment.shopId != null && payment.shopId!.isNotEmpty) {
-        final shopSnap = await firestore
-            .collection('shops')
-            .doc(payment.shopId)
-            .get();
-        await _ensureOwnerMembership(
-          businessId: payment.businessId,
-          shopData: shopSnap.data(),
-        );
-        await _ensureShopBootstrap(
-          shopId: payment.shopId!,
-          businessId: payment.businessId,
-        );
-        await firestore.collection('shops').doc(payment.shopId).set({
-          'status': 'approved',
-          'status_reason': null,
+      DocumentSnapshot<Map<String, dynamic>>? businessSnap;
+      DocumentSnapshot<Map<String, dynamic>>? planSnap;
+      if (businessRef != null) {
+        businessSnap = await transaction.get(businessRef);
+      }
+      if (approve && planRef != null) {
+        planSnap = await transaction.get(planRef);
+      }
+
+      transaction.set(paymentRef, {
+        'status': approve ? 'approved' : 'rejected',
+        'remarks': remarks,
+        'reviewed_by': actor?.uid,
+        'reviewed_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (approve) {
+        if (businessRef == null ||
+            businessSnap == null ||
+            !businessSnap.exists) {
+          throw StateError('The business for this request no longer exists.');
+        }
+        if (planRef == null || planSnap == null || !planSnap.exists) {
+          throw StateError('The selected subscription plan no longer exists.');
+        }
+        final plan = _planFromData(planSnap.id, planSnap.data()!);
+        final existing = _toStringMap(businessSnap.data()?['subscription']);
+        final currentExpiry = _toDate(existing?['expires_at']);
+        final now = DateTime.now();
+        final base = currentExpiry != null && currentExpiry.isAfter(now)
+            ? currentExpiry
+            : now;
+        transaction.set(businessRef, {
+          'subscription': {
+            'plan_id': plan.id,
+            'plan_label': plan.label,
+            'duration_months': plan.durationMonths,
+            'duration_value': plan.durationValue,
+            'duration_unit': planDurationUnitToString(plan.durationUnit),
+            'amount': plan.price,
+            'starts_at': Timestamp.fromDate(now),
+            'expires_at': Timestamp.fromDate(plan.expiryFrom(base)),
+            'status': 'active',
+            'last_payment_id': payment.id,
+          },
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        if (shopRef != null) {
+          transaction.set(shopRef, {
+            'status': 'approved',
+            'status_reason': null,
+            'status_updated_by': actor?.uid,
+            'status_updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      } else if (payment.type == 'shop_registration' && shopRef != null) {
+        transaction.set(shopRef, {
+          'status': 'blocked',
+          'status_reason': remarks ?? 'Registration payment was rejected.',
           'status_updated_by': actor?.uid,
           'status_updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
+      } else if (payment.type == 'subscription_renewal' &&
+          businessRef != null &&
+          businessSnap != null &&
+          businessSnap.exists) {
+        final existing = _toStringMap(businessSnap.data()?['subscription']);
+        final expiry = _toDate(existing?['expires_at']);
+        transaction.update(businessRef, {
+          'subscription.status':
+              expiry != null && expiry.isAfter(DateTime.now())
+              ? 'active'
+              : 'expired',
+          'updated_at': FieldValue.serverTimestamp(),
+        });
       }
-    } else if (!approve &&
-        payment.type == 'shop_registration' &&
-        payment.shopId != null &&
-        payment.shopId!.isNotEmpty) {
-      await firestore.collection('shops').doc(payment.shopId).set({
-        'status': 'blocked',
-        'status_reason': remarks ?? 'Registration payment was rejected.',
-        'status_updated_by': actor?.uid,
-        'status_updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } else if (!approve &&
-        payment.type == 'subscription_renewal' &&
-        payment.businessId.isNotEmpty) {
-      await _restoreSubscriptionAfterRejectedRenewal(payment.businessId);
+    });
+
+    // Bootstrap data is ancillary and intentionally follows the atomic access
+    // decision. Retrying it cannot extend the subscription again.
+    if (approve &&
+        businessRef != null &&
+        shopRef != null &&
+        payment.shopId != null) {
+      final shopSnap = await shopRef.get();
+      await _ensureOwnerMembership(
+        businessId: payment.businessId,
+        shopData: shopSnap.data(),
+      );
+      await _ensureShopBootstrap(
+        shopId: payment.shopId!,
+        businessId: payment.businessId,
+      );
     }
 
     await _log(
@@ -546,12 +639,30 @@ class AdminRemoteDataSource {
         .collection('subscription_plans')
         .doc(selectedPlanId)
         .get();
-    final months =
-        (planSnap.data()?['duration_months'] as num?)?.toInt() ??
-        (existing?['duration_months'] as num?)?.toInt() ??
-        1;
+    // Resolve the plan's duration (unit + value) from the plan doc, falling
+    // back to the value stashed on the business subscription, then months.
+    final planData = planSnap.data();
+    final int durationValue;
+    final PlanDurationUnit durationUnit;
+    if (planData?['duration_unit'] != null) {
+      durationUnit = planDurationUnitFromString(
+        planData!['duration_unit'] as String?,
+      );
+      durationValue = (planData['duration_value'] as num?)?.toInt() ?? 1;
+    } else if (existing?['duration_unit'] != null) {
+      durationUnit = planDurationUnitFromString(
+        existing!['duration_unit'] as String?,
+      );
+      durationValue = (existing['duration_value'] as num?)?.toInt() ?? 1;
+    } else {
+      durationUnit = PlanDurationUnit.month;
+      durationValue =
+          (planData?['duration_months'] as num?)?.toInt() ??
+          (existing?['duration_months'] as num?)?.toInt() ??
+          1;
+    }
     final label =
-        planSnap.data()?['label'] as String? ??
+        planData?['label'] as String? ??
         planLabel ??
         _toStringOrNull(existing?['plan_label']);
     final currentExpiry = _toDate(existing?['expires_at']);
@@ -559,7 +670,7 @@ class AdminRemoteDataSource {
     final base = currentExpiry != null && currentExpiry.isAfter(now)
         ? currentExpiry
         : now;
-    final expiry = _addMonthsClamped(base, months);
+    final expiry = addPlanDuration(base, durationValue, durationUnit);
 
     await businessRef.set({
       'subscription': {
@@ -570,23 +681,6 @@ class AdminRemoteDataSource {
         'status': 'active',
         'last_payment_id': paymentId ?? existing?['last_payment_id'],
       },
-    }, SetOptions(merge: true));
-  }
-
-  Future<void> _restoreSubscriptionAfterRejectedRenewal(
-    String businessId,
-  ) async {
-    final businessRef = firestore.collection('businesses').doc(businessId);
-    final businessSnap = await businessRef.get();
-    final existing = _toStringMap(businessSnap.data()?['subscription']);
-    final expiry = _toDate(existing?['expires_at']);
-    final restoredStatus = expiry != null && expiry.isAfter(DateTime.now())
-        ? 'active'
-        : 'expired';
-
-    await businessRef.set({
-      'subscription': {'status': restoredStatus},
-      'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
 

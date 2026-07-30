@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
@@ -35,6 +36,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _registrationController = TextEditingController();
+  final TextEditingController _panVatController = TextEditingController();
   String? _logoUrl;
 
   static const List<String> _storeCategories = [
@@ -61,6 +63,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
     _addressController.text = shop.address;
     _phoneController.text = shop.phone;
     _registrationController.text = shop.registrationNumber;
+    _panVatController.text = shop.panVatNumber ?? '';
     _logoUrl = shop.logoUrl;
 
     if (_shopTypes.contains(shop.shopType)) {
@@ -103,6 +106,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
     _addressController.dispose();
     _phoneController.dispose();
     _registrationController.dispose();
+    _panVatController.dispose();
     super.dispose();
   }
 
@@ -123,6 +127,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
           address: _addressController.text.trim(),
           phone: _phoneController.text.trim(),
           registrationNumber: _registrationController.text.trim(),
+          panVatNumber: _panVatController.text.trim(),
           logoUrl: _logoUrl,
         ),
       );
@@ -136,6 +141,7 @@ class _CreateShopPageState extends State<CreateShopPage> {
             address: _addressController.text.trim(),
             phone: _phoneController.text.trim(),
             registrationNumber: _registrationController.text.trim(),
+            panVatNumber: _panVatController.text.trim(),
             logoUrl: _logoUrl,
           ),
         ),
@@ -312,16 +318,27 @@ class _CreateShopPageState extends State<CreateShopPage> {
                   const SizedBox(height: 16),
                   CustomTextField(
                     controller: _registrationController,
-                    labelText: 'Registration number',
+                    labelText: 'Company registration number',
                     hintText: 'Enter registration number',
-                    icon: Icons.confirmation_number_outlined,
+                    icon: Icons.business_outlined,
+                    isRequired: false,
+                    textInputAction: TextInputAction.next,
+                    validator: (_) => null,
+                  ),
+                  const SizedBox(height: 16),
+                  CustomTextField(
+                    controller: _panVatController,
+                    labelText: 'PAN / VAT number',
+                    hintText: 'Enter PAN or VAT number',
+                    icon: Icons.receipt_long_outlined,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                    isRequired: false,
                     textInputAction: TextInputAction.done,
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Registration number is required';
-                      }
-                      return null;
-                    },
+                    validator: (_) => null,
                   ),
                   const SizedBox(height: 28),
                   BlocBuilder<ShopBloc, ShopState>(

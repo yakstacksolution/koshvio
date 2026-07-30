@@ -102,17 +102,62 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       return PageResult(items: products, hasMore: false);
     }
 
-    final snap = await query.get();
-    final docs = _sortNewestFirst(snap.docs);
-    final pageDocs = _slicePage(docs, page);
-    final products = pageDocs
+    query = query
+        .orderBy('created_at', descending: true)
+        .orderBy(FieldPath.documentId, descending: true)
+        .limit(page.limit);
+    if (page.startAfter != null) {
+      query = query.startAfterDocument(page.startAfter!);
+    }
+
+    QuerySnapshot<Map<String, dynamic>> snap;
+    try {
+      snap = await query.get();
+    } on FirebaseException catch (error) {
+      if (!{'failed-precondition', 'invalid-argument'}.contains(error.code)) {
+        rethrow;
+      }
+      final fallback = await _col
+          .where('shop_id', isEqualTo: filter.shopId)
+          .get();
+      final products =
+          fallback.docs
+              .map((d) => ProductModel.fromFirestore(d.data(), d.id))
+              .where((product) {
+                if (!filter.includeArchived &&
+                    product.archived != filter.archivedOnly) {
+                  return false;
+                }
+                if (filter.categoryId != null &&
+                    product.categoryId != filter.categoryId) {
+                  return false;
+                }
+                return switch (filter.stockFilter) {
+                  ProductStockFilter.low =>
+                    product.stockStatus == StockStatus.low,
+                  ProductStockFilter.outOfStock =>
+                    product.stockStatus == StockStatus.outOfStock,
+                  ProductStockFilter.inStock =>
+                    product.stockStatus == StockStatus.inStock,
+                  ProductStockFilter.all => true,
+                };
+              })
+              .toList()
+            ..sort((a, b) {
+              final date = b.createdAt.compareTo(a.createdAt);
+              return date != 0 ? date : b.id.compareTo(a.id);
+            });
+      return PageResult(items: products, hasMore: false);
+    }
+
+    final products = snap.docs
         .map((d) => ProductModel.fromFirestore(d.data(), d.id))
         .toList();
 
     return PageResult(
       items: products,
-      cursor: pageDocs.isNotEmpty ? pageDocs.last : page.startAfter,
-      hasMore: _hasMore(docs, pageDocs),
+      cursor: snap.docs.isNotEmpty ? snap.docs.last : page.startAfter,
+      hasMore: snap.docs.length == page.limit,
     );
   }
 
@@ -335,45 +380,4 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     }
     return sku;
   }
-}
-
-List<QueryDocumentSnapshot<Map<String, dynamic>>> _sortNewestFirst(
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-) {
-  return List<QueryDocumentSnapshot<Map<String, dynamic>>>.of(docs)
-    ..sort((a, b) {
-      final createdCompare = _createdAt(b).compareTo(_createdAt(a));
-      if (createdCompare != 0) return createdCompare;
-      return b.id.compareTo(a.id);
-    });
-}
-
-List<QueryDocumentSnapshot<Map<String, dynamic>>> _slicePage(
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-  PageQuery page,
-) {
-  final limit = page.limit.clamp(1, 1000).toInt();
-  final cursorId = page.startAfter?.id;
-  final startIndex = cursorId == null
-      ? 0
-      : docs.indexWhere((doc) => doc.id == cursorId) + 1;
-  final safeStart = startIndex < 0 ? 0 : startIndex;
-  final end = (safeStart + limit).clamp(0, docs.length);
-  return docs.sublist(safeStart, end);
-}
-
-bool _hasMore(
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-  List<QueryDocumentSnapshot<Map<String, dynamic>>> pageDocs,
-) {
-  if (pageDocs.isEmpty) return false;
-  return docs.last.id != pageDocs.last.id;
-}
-
-DateTime _createdAt(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
-  final raw = doc.data()['created_at'];
-  if (raw is Timestamp) return raw.toDate();
-  if (raw is DateTime) return raw;
-  if (raw is String) return DateTime.tryParse(raw) ?? DateTime(0);
-  return DateTime(0);
 }

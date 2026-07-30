@@ -80,4 +80,14 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
       emit(state.copyWith(plans: plans));
     });
   }
+
+  /// Creates a new plan (id generated server-side). Throws on failure.
+  Future<void> createPlan(SubscriptionPlan plan) async {
+    final result = await repository.createPlan(plan);
+    result.fold((failure) => throw Exception(failure.message), (created) {
+      final plans = [...state.plans, created]
+        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      emit(state.copyWith(plans: plans));
+    });
+  }
 }

@@ -23,26 +23,135 @@ import 'features/shop/presentation/bloc/shop_bloc.dart';
 import 'features/shop/presentation/bloc/shop_event.dart';
 import 'injection_container.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  // Offline-first: keep a local cache so reads/writes work without a network and
-  // sync automatically on reconnect. Must be set before the Firestore instance
-  // is first used (the DI singleton is registered lazily below).
-  FirebaseFirestore.instance.settings = const Settings(
-    persistenceEnabled: true,
-    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
-  );
-  FirebaseMessaging.onBackgroundMessage(fcmBackgroundHandler);
-  setupDependencies();
-  runApp(const MyApp());
+  runApp(const _BootstrapApp());
+}
 
-  // Notification permission, channel creation, and token plumbing are not
-  // required to paint the application. Running them after the first frame
-  // avoids holding Android on the native splash screen while plugins start.
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(sl<FcmService>().init());
-  });
+class _BootstrapApp extends StatefulWidget {
+  const _BootstrapApp();
+
+  @override
+  State<_BootstrapApp> createState() => _BootstrapAppState();
+}
+
+class _BootstrapAppState extends State<_BootstrapApp> {
+  Object? _error;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      if (_error != null && mounted) setState(() => _error = null);
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+      );
+      FirebaseMessaging.onBackgroundMessage(fcmBackgroundHandler);
+      setupDependencies();
+      if (!mounted) return;
+      setState(() => _ready = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(sl<FcmService>().init());
+      });
+    } catch (error, stackTrace) {
+      debugPrint('Application initialization failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ready) return const MyApp();
+    return MaterialApp(
+      title: 'Koshvio',
+      debugShowCheckedModeBanner: false,
+      home: _BootstrapScreen(error: _error, onRetry: _initialize),
+    );
+  }
+}
+
+class _BootstrapScreen extends StatelessWidget {
+  const _BootstrapScreen({required this.error, required this.onRetry});
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF15803D),
+      body: SafeArea(
+        child: Center(
+          child: error == null
+              ? const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.account_balance_wallet_rounded,
+                      size: 54,
+                      color: Colors.white,
+                    ),
+                    SizedBox(height: 12),
+                    Text(
+                      'Koshvio',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 20),
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_outlined,
+                      size: 42,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Could not start Koshvio',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: onRetry,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white),
+                      ),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -152,7 +261,7 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
     _entryController = AnimationController(
-      duration: const Duration(milliseconds: 1100),
+      duration: const Duration(milliseconds: 220),
       vsync: this,
     );
     _loopController = AnimationController(
@@ -186,8 +295,8 @@ class _SplashScreenState extends State<SplashScreen>
         );
 
     _entryController.forward();
-    _loopController.repeat();
-    _navigationTimer = Timer(const Duration(milliseconds: 2400), () {
+    _loopController.value = 0;
+    _navigationTimer = Timer(const Duration(milliseconds: 120), () {
       _minSplashElapsed = true;
       if (mounted) _maybeNavigate(context.read<AuthBloc>().state);
     });
@@ -209,7 +318,7 @@ class _SplashScreenState extends State<SplashScreen>
     _navigated = true;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 420),
+        transitionDuration: const Duration(milliseconds: 100),
         pageBuilder: (_, animation, secondaryAnimation) => destination,
         transitionsBuilder: (_, animation, secondaryAnimation, child) {
           return FadeTransition(opacity: animation, child: child);

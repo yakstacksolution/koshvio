@@ -89,8 +89,8 @@ void main() {
     expect(find.text('Track stock. See growth. Stay ahead.'), findsOneWidget);
     expect(find.text('Preparing your workspace'), findsOneWidget);
 
-    // Minimum splash duration elapses, auth check resolved to signed-out.
-    await tester.pump(const Duration(milliseconds: 2400));
+    // The short splash gate elapses and auth resolves to signed-out.
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome back'), findsOneWidget);

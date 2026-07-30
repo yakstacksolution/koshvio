@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/custom_app_bar.dart';
@@ -8,10 +11,12 @@ import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../injection_container.dart';
+import '../../../shop/domain/entities/shop_entity.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../shop/presentation/bloc/shop_state.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../bloc/sales_bloc.dart';
+import '../services/sale_invoice_pdf.dart';
 import 'new_sale_page.dart';
 import 'sale_detail_page.dart';
 
@@ -57,6 +62,7 @@ class _SalesViewState extends State<_SalesView> {
   String? _productId;
   bool _showVoided = false;
   String _searchText = '';
+  String? _printingSaleId;
 
   final ScrollController _scrollController = ScrollController();
 
@@ -194,6 +200,61 @@ class _SalesViewState extends State<_SalesView> {
     );
   }
 
+  ShopEntity? _shopFor(SaleEntity sale) {
+    final state = context.read<ShopBloc>().state;
+    for (final shop in state.shops) {
+      if (shop.id == sale.shopId) return shop;
+    }
+    return state.activeShop;
+  }
+
+  Future<void> _printInvoice(SaleEntity sale) async {
+    final shop = _shopFor(sale);
+    if (shop == null) {
+      AppUtils.showSnackBar(
+        context,
+        MsgType.error,
+        'Shop details are unavailable for this invoice',
+      );
+      return;
+    }
+
+    setState(() => _printingSaleId = sale.id);
+    try {
+      final invoice = await SaleInvoicePdf.build(
+        format: PdfPageFormat.a4,
+        sale: sale,
+        shop: shop,
+      );
+      await Printing.layoutPdf(
+        name: 'Invoice-${sale.saleNumber}',
+        onLayout: (_) async => invoice,
+      );
+    } on MissingPluginException catch (error, stackTrace) {
+      debugPrint('Invoice printing plugin is unavailable: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        AppUtils.showSnackBar(
+          context,
+          MsgType.error,
+          'Printing is unavailable. Restart the app and try again.',
+        );
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Invoice printing failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        AppUtils.showSnackBar(
+          context,
+          MsgType.error,
+          'Could not prepare this invoice. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _printingSaleId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -271,7 +332,12 @@ class _SalesViewState extends State<_SalesView> {
                     ),
                   )
                 else
-                  _SalesRecordList(sales: filtered, onTap: _openSale),
+                  _SalesRecordList(
+                    sales: filtered,
+                    onTap: _openSale,
+                    onPrint: _printInvoice,
+                    printingSaleId: _printingSaleId,
+                  ),
                 if (!state.hasReachedMax) ...[
                   const SizedBox(height: 16),
                   Center(
@@ -677,10 +743,17 @@ class _FilterPanel extends StatelessWidget {
 }
 
 class _SalesRecordList extends StatelessWidget {
-  const _SalesRecordList({required this.sales, required this.onTap});
+  const _SalesRecordList({
+    required this.sales,
+    required this.onTap,
+    required this.onPrint,
+    required this.printingSaleId,
+  });
 
   final List<SaleEntity> sales;
   final ValueChanged<SaleEntity> onTap;
+  final ValueChanged<SaleEntity> onPrint;
+  final String? printingSaleId;
 
   @override
   Widget build(BuildContext context) {
@@ -717,17 +790,31 @@ class _SalesRecordList extends StatelessWidget {
         );
         previousGroup = group;
       }
-      children.add(_SaleRecordCard(sale: sale, onTap: () => onTap(sale)));
+      children.add(
+        _SaleRecordCard(
+          sale: sale,
+          onTap: () => onTap(sale),
+          onPrint: () => onPrint(sale),
+          isPrinting: printingSaleId == sale.id,
+        ),
+      );
     }
     return Column(children: children);
   }
 }
 
 class _SaleRecordCard extends StatelessWidget {
-  const _SaleRecordCard({required this.sale, required this.onTap});
+  const _SaleRecordCard({
+    required this.sale,
+    required this.onTap,
+    required this.onPrint,
+    required this.isPrinting,
+  });
 
   final SaleEntity sale;
   final VoidCallback onTap;
+  final VoidCallback onPrint;
+  final bool isPrinting;
 
   @override
   Widget build(BuildContext context) {
@@ -751,99 +838,144 @@ class _SaleRecordCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: sale.isVoided
                     ? AppColors.danger.withValues(alpha: 0.25)
                     : AppColors.border,
               ),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: sale.isVoided
-                        ? AppColors.cashOutLight
-                        : AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    sale.isVoided
-                        ? Icons.block_rounded
-                        : Icons.receipt_long_outlined,
-                    size: 21,
-                    color: sale.isVoided
-                        ? AppColors.danger
-                        : AppColors.primaryDark,
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        customer == null || customer.isEmpty
-                            ? 'Walk-in customer'
-                            : customer,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyTextMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${phone == null || phone.isEmpty ? sale.saleNumber : phone}  •  '
-                        '${sale.items.length} '
-                        'item${sale.items.length == 1 ? '' : 's'}  •  '
-                        '${_shortTime(sale.createdAt)}',
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        sale.saleNumber,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: textTheme.bodyTextSmall?.copyWith(
                           color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      sale.totalAmount.toStringAsFixed(2),
-                      style: textTheme.bodyTextLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        statusLabel,
-                        style: textTheme.bodyTextSmall?.copyWith(
-                          color: statusColor,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        statusLabel.toUpperCase(),
+                        style: textTheme.bodyTextSmall?.copyWith(
+                          color: statusColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Print invoice',
+                      child: IconButton(
+                        onPressed: isPrinting ? null : onPrint,
+                        icon: isPrinting
+                            ? const SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.print_outlined, size: 19),
+                        color: AppColors.primaryDark,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            customer == null || customer.isEmpty
+                                ? 'Walk-in customer'
+                                : customer,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyTextLarge?.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (phone != null && phone.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              phone,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyTextSmall?.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Text(
+                      formatCurrency(sale.totalAmount),
+                      style: textTheme.bodyTextLarge?.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Divider(height: 1, color: AppColors.border),
+                ),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 7,
+                  children: [
+                    _SaleMeta(
+                      icon: Icons.schedule_outlined,
+                      text: _shortTime(sale.createdAt),
+                    ),
+                    _SaleMeta(
+                      icon: Icons.inventory_2_outlined,
+                      text:
+                          '${sale.items.length} item${sale.items.length == 1 ? '' : 's'}',
+                    ),
+                    _SaleMeta(
+                      icon: Icons.account_balance_wallet_outlined,
+                      text: sale.paymentMethod.toUpperCase(),
+                    ),
+                    if (sale.balanceDue > 0)
+                      _SaleMeta(
+                        icon: Icons.pending_actions_outlined,
+                        text: '${formatCurrency(sale.balanceDue)} due',
+                        color: AppColors.warning,
+                      ),
                   ],
                 ),
               ],
@@ -851,6 +983,33 @@ class _SaleRecordCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SaleMeta extends StatelessWidget {
+  const _SaleMeta({required this.icon, required this.text, this.color});
+
+  final IconData icon;
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = color ?? AppColors.textSecondary;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: foreground),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: KoshvioTheme.getTextTheme(context).bodyTextSmall?.copyWith(
+            color: foreground,
+            fontWeight: color == null ? FontWeight.w500 : FontWeight.w700,
+          ),
+        ),
+      ],
     );
   }
 }

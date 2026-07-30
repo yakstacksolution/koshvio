@@ -5,7 +5,6 @@ import 'package:printing/printing.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/custom_app_bar.dart';
-import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/theme/koshvio_theme.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/formatters.dart';
@@ -96,7 +95,7 @@ class _GeneratedReportPageState extends State<GeneratedReportPage> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: CustomAppBar(
-        title: 'Generated Report',
+        title: 'Business Report',
         actions: [
           IconButton(
             tooltip: 'Print report',
@@ -126,7 +125,11 @@ class _GeneratedReportPageState extends State<GeneratedReportPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            _ReportHeader(shop: shop, analytics: analytics),
+            _ReportHeader(
+              shop: shop,
+              analytics: analytics,
+              periodLabel: widget.periodLabel,
+            ),
             const SizedBox(height: 16),
             _ExecutiveGrid(analytics: analytics),
             const SizedBox(height: 22),
@@ -158,20 +161,30 @@ class _GeneratedReportPageState extends State<GeneratedReportPage> {
             const SizedBox(height: 10),
             _CategoryReport(analytics: analytics),
             const SizedBox(height: 20),
-            CustomButton(
-              text: _busy ? 'Preparing…' : 'Download PDF report',
-              icon: Icons.download_rounded,
-              isLoading: _busy,
-              onPressed: _busy ? null : _download,
-              minHeight: 52,
-            ),
-            const SizedBox(height: 10),
-            CustomButton(
-              text: 'Print report',
-              icon: Icons.print_outlined,
-              isOutlined: true,
-              onPressed: _busy ? null : _print,
-              minHeight: 48,
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _print,
+                    icon: const Icon(Icons.print_outlined, size: 18),
+                    label: const Text('Print'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _download,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_rounded, size: 18),
+                    label: Text(_busy ? 'Preparing' : 'Export PDF'),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 18),
             _GeneratedFooter(analytics: analytics),
@@ -183,10 +196,15 @@ class _GeneratedReportPageState extends State<GeneratedReportPage> {
 }
 
 class _ReportHeader extends StatelessWidget {
-  const _ReportHeader({required this.shop, required this.analytics});
+  const _ReportHeader({
+    required this.shop,
+    required this.analytics,
+    required this.periodLabel,
+  });
 
   final ShopEntity shop;
   final ReportAnalytics analytics;
+  final String periodLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -195,8 +213,9 @@ class _ReportHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF123C2D),
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.textPrimary),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,17 +223,19 @@ class _ReportHeader extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 58,
+                height: 58,
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(13),
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: hasLogo
                     ? Image.network(
                         shop.logoUrl!,
-                        fit: BoxFit.cover,
+                        fit: BoxFit.contain,
+                        cacheWidth: 160,
                         errorBuilder: (_, _, _) => const _LogoPlaceholder(),
                       )
                     : const _LogoPlaceholder(),
@@ -229,55 +250,77 @@ class _ReportHeader extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyTextLarge?.copyWith(
-                        color: Colors.white,
+                        color: AppColors.textPrimary,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    Text(
-                      'Business performance report',
-                      style: textTheme.bodyTextSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.68),
+                    if (shop.address.trim().isNotEmpty)
+                      _CompanyLine(text: shop.address.trim()),
+                    if (shop.phone.trim().isNotEmpty)
+                      _CompanyLine(text: 'Ph.No: ${shop.phone.trim()}'),
+                    if (shop.registrationNumber.trim().isNotEmpty)
+                      _CompanyLine(
+                        text: 'Reg. No.: ${shop.registrationNumber.trim()}',
                       ),
-                    ),
+                    if (shop.panVatNumber?.trim().isNotEmpty == true)
+                      _CompanyLine(
+                        text: 'PAN / VAT No.: ${shop.panVatNumber!.trim()}',
+                      ),
                   ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  'FINAL',
-                  style: textTheme.bodyMiniSubTitle?.copyWith(
-                    color: const Color(0xFFBBF7D0),
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          Container(height: 1, color: Colors.white.withValues(alpha: 0.12)),
-          const SizedBox(height: 13),
+          const SizedBox(height: 14),
+          Container(height: 1, color: AppColors.textPrimary),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'BUSINESS PERFORMANCE REPORT',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+          Container(height: 1, color: AppColors.textPrimary),
+          const SizedBox(height: 10),
           Row(
             children: [
               const Icon(
                 Icons.date_range_outlined,
                 size: 16,
-                color: Color(0xFFBBF7D0),
+                color: AppColors.textSecondary,
               ),
               const SizedBox(width: 7),
               Expanded(
-                child: Text(
-                  '${formatShortDate(analytics.range.start)} – '
-                  '${formatShortDate(analytics.range.endExclusive.subtract(const Duration(days: 1)))}',
-                  style: textTheme.bodyTextSmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.82),
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      periodLabel,
+                      style: textTheme.bodyTextSmall?.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${formatShortDate(analytics.range.start)} - '
+                      '${formatShortDate(analytics.range.endExclusive.subtract(const Duration(days: 1)))}',
+                      style: textTheme.bodyMiniSubTitle?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                'Generated ${formatShortDate(analytics.generatedAt)}',
+                style: textTheme.bodyMiniSubTitle?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -288,12 +331,35 @@ class _ReportHeader extends StatelessWidget {
   }
 }
 
+class _CompanyLine extends StatelessWidget {
+  const _CompanyLine({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: KoshvioTheme.getTextTheme(context).bodyMiniSubTitle?.copyWith(
+        color: AppColors.textSecondary,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
 class _LogoPlaceholder extends StatelessWidget {
   const _LogoPlaceholder();
 
   @override
   Widget build(BuildContext context) {
-    return const Icon(Icons.storefront_rounded, color: Colors.white, size: 24);
+    return const Icon(
+      Icons.storefront_rounded,
+      color: AppColors.textPrimary,
+      size: 24,
+    );
   }
 }
 
@@ -316,7 +382,6 @@ class _ExecutiveGrid extends StatelessWidget {
               child: _ExecutiveMetric(
                 label: 'Net sales',
                 value: formatCurrency(analytics.netSales),
-                color: AppColors.primary,
               ),
             ),
             SizedBox(
@@ -324,7 +389,6 @@ class _ExecutiveGrid extends StatelessWidget {
               child: _ExecutiveMetric(
                 label: 'Gross profit',
                 value: formatCurrency(analytics.grossProfit),
-                color: const Color(0xFF2563EB),
               ),
             ),
             SizedBox(
@@ -332,7 +396,6 @@ class _ExecutiveGrid extends StatelessWidget {
               child: _ExecutiveMetric(
                 label: 'Gross margin',
                 value: '${analytics.grossMargin.toStringAsFixed(1)}%',
-                color: const Color(0xFF7C3AED),
               ),
             ),
             SizedBox(
@@ -340,7 +403,6 @@ class _ExecutiveGrid extends StatelessWidget {
               child: _ExecutiveMetric(
                 label: 'Orders',
                 value: '${analytics.orders}',
-                color: AppColors.warning,
               ),
             ),
           ],
@@ -351,15 +413,10 @@ class _ExecutiveGrid extends StatelessWidget {
 }
 
 class _ExecutiveMetric extends StatelessWidget {
-  const _ExecutiveMetric({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+  const _ExecutiveMetric({required this.label, required this.value});
 
   final String label;
   final String value;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -368,39 +425,27 @@ class _ExecutiveMetric extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 4,
-            height: 34,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(4),
+          Text(
+            label.toUpperCase(),
+            style: textTheme.bodyMiniSubTitle?.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyTextMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  label,
-                  style: textTheme.bodyMiniSubTitle?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 5),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodyTextMedium?.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -706,7 +751,7 @@ class _ReportCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.border),
       ),
       child: child,

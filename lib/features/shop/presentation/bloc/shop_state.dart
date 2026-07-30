@@ -9,6 +9,7 @@ enum ShopStatus {
   updating,
   loaded,
   created,
+  renewalSubmitted,
   updated,
   selectionBlocked,
   failure,
