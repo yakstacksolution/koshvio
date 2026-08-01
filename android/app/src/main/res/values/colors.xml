@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="splash_background">#16A34A</color>
+    <color name="splash_background">#F6F8F6</color>
 	<color name="ic_launcher_background">#F8FAFC</color>
     <color name="koshvio_notification_color">#16A34A</color>
 </resources>

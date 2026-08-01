@@ -58,6 +58,7 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   unique_device_identifier: ^2.0.4
   device_info_plus: ^11.2.0
+  in_app_update: ^5.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -71,21 +72,22 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 
 flutter_launcher_icons:
-  image_path: "assets/logo/koshvioappicon_cropped.png"
+  image_path: "assets/logo/app_icon.png"
   android: true
   ios: true
   remove_alpha_ios: true
   adaptive_icon_background: "#F8FAFC"
-  adaptive_icon_foreground: "assets/logo/koshvioappicon_cropped.png"
+  adaptive_icon_foreground: "assets/logo/icon_without_bg.png"
+  adaptive_icon_foreground_inset: 20
   web:
     generate: true
-    image_path: "assets/logo/koshvioappicon_cropped.png"
+    image_path: "assets/logo/app_icon.png"
   windows:
     generate: true
-    image_path: "assets/logo/koshvioappicon_cropped.png"
+    image_path: "assets/logo/app_icon.png"
   macos:
     generate: true
-    image_path: "assets/logo/koshvioappicon_cropped.png"
+    image_path: "assets/logo/app_icon.png"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

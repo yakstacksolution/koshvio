@@ -14,20 +14,13 @@ class AuthHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.primaryLight,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Image.asset(
-            'assets/logo/koshvioappicon_cropped.png',
-            fit: BoxFit.contain,
-          ),
+        Image.asset(
+          'assets/logo/icon_without_bg.png',
+          width: 58,
+          height: 58,
+          fit: BoxFit.contain,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         Text(
           title,
           style: textTheme.headingMedium?.copyWith(

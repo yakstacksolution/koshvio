@@ -2,7 +2,7 @@
     <!-- Required for FCM heads-up notifications on Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
-        android:label="kosh_vio"
+        android:label="Kosh Vio"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
